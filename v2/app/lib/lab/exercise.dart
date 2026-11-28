@@ -36,7 +36,7 @@ LabExercise buildExercise(Circuit c) {
   // ---- plate: rails of DIN devices
   final rows = <List<Comp>>[[], []];
   for (final x in comps) {
-    if (const {'sup', 'mcb3', 'mcb1', 'relay', 'timer'}.contains(x.type)) rows[0].add(x);
+    if (const {'sup', 'mcb3', 'mcb1', 'relay', 'timer', 'cnt'}.contains(x.type)) rows[0].add(x);
     if (x.type == 'kc') rows[1].add(x);
   }
   const railGap = 200.0;
@@ -50,14 +50,14 @@ LabExercise buildExercise(Circuit c) {
   var x = 30.0;
   newRail();
   for (final cp in rows[0]) {
-    final def = switch (cp.type) { 'sup' => 'supply', 'relay' => 'relay', 'timer' => 'timer', _ => cp.type };
+    final def = switch (cp.type) { 'sup' => 'supply', 'relay' => 'relay', 'timer' => 'timer', 'cnt' => 'counter', _ => cp.type };
     if (x + w(def) > d.plateW - 25) {
       railY += railGap;
       x = 30;
       newRail();
     }
     final id = cp.type == 'sup' ? 'X0' : cp.id;
-    add(def, id, x, railY - h(def) / 2, p: cp.type == 'timer' ? {'mode': cp.p['mode'], 'T': cp.p['T']} : null);
+    add(def, id, x, railY - h(def) / 2, p: cp.type == 'timer' ? {'mode': cp.p['mode'], 'T': cp.p['T']} : (cp.type == 'cnt' ? {'N': cp.p['N']} : null));
     x += w(def) + 14;
   }
   railY += railGap;
@@ -82,7 +82,7 @@ LabExercise buildExercise(Circuit c) {
 
   // ---- bench: door with the buttons and lamps, then motors and the cart
   final bx = d.plateW + LabDoc.benchGap + 14;
-  final door = comps.where((o) => const {'pb_no', 'pb_nc', 'lamp'}.contains(o.type)).toList();
+  final door = comps.where((o) => const {'pb_no', 'pb_nc', 'sel', 'lamp'}.contains(o.type)).toList();
   final perRow = ((d.benchW - 20 - LabDoc.doorLeft) / LabDoc.doorPitchX).floor() + 1;
   final rowsN = (door.length / perRow).ceil().clamp(1, 4);
   d.doorH = LabDoc.doorTop + rowsN * LabDoc.doorPitchY + 6;
@@ -92,6 +92,7 @@ LabExercise buildExercise(Circuit c) {
     final def = switch (cp.type) {
       'pb_no' => 'pb_green',
       'pb_nc' => 'pb_red',
+      'sel' => 'selector',
       _ => switch (col) { 'r' => 'lamp_red', 'y' => 'lamp_amber', _ => 'lamp_green' },
     };
     final q = add(def, cp.id, 0, 0, p: cp.type == 'lamp' ? {'col': col ?? 'g', 'V': 220.0} : null);

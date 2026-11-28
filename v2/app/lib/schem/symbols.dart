@@ -103,7 +103,7 @@ const kSymCategories = <(String, int, List<String>)>[
   ('التغذية', 0xFF35E08A, ['sup3', 'sup1', 'L1', 'L2', 'L3', 'N', 'PE', 'trafo', 'psu']),
   ('الحماية والفصل', 0xFFFF5A64, ['mcb1', 'mcb2', 'mcb3', 'mcb4', 'fuse', 'rccb', 'mpcb', 'isol3', 'ol3', 'olnc', 'olno', 'phr']),
   ('الكونتاكتور والمرحل', 0xFF4FD8FF, ['coil_kc', 'kc3', 'no', 'nc', 'coil_ka']),
-  ('المؤقتات', 0xFF3D8BFF, ['coil_kt', 'tno', 'tnc']),
+  ('المؤقتات والعدادات', 0xFF3D8BFF, ['coil_kt', 'tno', 'tnc', 'coil_cnt', 'cnt_rst', 'cno', 'cnc']),
   ('أوامر التشغيل', 0xFFB07CFF, ['pb_no', 'pb_nc', 'estop', 'sel', 'ls_no', 'ls_nc']),
   ('الحساسات', 0xFFFFC14D, ['prox_ind', 'prox_cap', 'photo', 'float_no', 'float_nc', 'press_no', 'thermo_nc', 'reed_no']),
   ('الأحمال', 0xFFC9A27E, ['lamp', 'bz', 'horn', 'yv', 'heat', 'motor1', 'motor3', 'motor6']),
@@ -158,6 +158,14 @@ final Map<String, SymDef> kSyms = {
         pins: [SymPin('A1', 2, 0, 'A1'), SymPin('A2', 2, 4, 'A2')], role: SymRole.host, engine: 'timer', params: {'mode': 'on', 'T': 5.0}),
     const SymDef(key: 'tno', nameAr: 'تلامس زمني مفتوح', category: 'المؤقتات', prefix: 'KT', w: 2, h: 4, pins: _two, role: SymRole.contact, kind: 'TNO'),
     const SymDef(key: 'tnc', nameAr: 'تلامس زمني مغلق', category: 'المؤقتات', prefix: 'KT', w: 2, h: 4, pins: _two, role: SymRole.contact, kind: 'TNC'),
+    const SymDef(
+        key: 'coil_cnt', nameAr: 'ملف العدّ للعدّاد (A1-A2)', category: 'المؤقتات', prefix: 'KC', w: 4, h: 4,
+        pins: [SymPin('A1', 2, 0, 'A1'), SymPin('A2', 2, 4, 'A2')], role: SymRole.host, engine: 'cnt', params: {'N': 6}),
+    const SymDef(
+        key: 'cnt_rst', nameAr: 'ملف التصفير للعدّاد (R1-R2)', category: 'المؤقتات', prefix: 'KC', w: 4, h: 4,
+        pins: [SymPin('R1', 2, 0, 'R1'), SymPin('R2', 2, 4, 'R2')], role: SymRole.hostPart, engine: 'cnt'),
+    const SymDef(key: 'cno', nameAr: 'تلامس العدّاد المفتوح 11-14', category: 'المؤقتات', prefix: 'KC', w: 2, h: 4, pins: _two, role: SymRole.contact, kind: 'CNO'),
+    const SymDef(key: 'cnc', nameAr: 'تلامس العدّاد المغلق 11-12', category: 'المؤقتات', prefix: 'KC', w: 2, h: 4, pins: _two, role: SymRole.contact, kind: 'CNC'),
     const SymDef(key: 'pb_no', nameAr: 'ضاغط تشغيل NO', category: 'أوامر التشغيل', prefix: 'S', w: 2, h: 4, pins: [SymPin('13', 1, 0, '13'), SymPin('14', 1, 4, '14')], role: SymRole.device, engine: 'pb_no'),
     const SymDef(key: 'pb_nc', nameAr: 'ضاغط إيقاف NC', category: 'أوامر التشغيل', prefix: 'S', w: 2, h: 4, pins: [SymPin('11', 1, 0, '11'), SymPin('12', 1, 4, '12')], role: SymRole.device, engine: 'pb_nc'),
     const SymDef(key: 'estop', nameAr: 'مفتاح طوارئ', category: 'أوامر التشغيل', prefix: 'S', w: 2, h: 4, pins: [SymPin('11', 1, 0, '11'), SymPin('12', 1, 4, '12')], role: SymRole.device, engine: 'estop'),
@@ -683,6 +691,8 @@ void paintSymbol(Canvas c, SymDef d,
     case 'nc':
     case 'tno':
     case 'tnc':
+    case 'cno':
+    case 'cnc':
     case 'olno':
     case 'olnc':
       final no = d.kind.endsWith('NO');
@@ -699,7 +709,15 @@ void paintSymbol(Canvas c, SymDef d,
           ..lineTo(-0.25 * g, (m.dy + 0.25) * g);
         c.drawPath(pth, pen);
       }
-      tagText(x: d.kind.startsWith('OL') ? -0.75 : -0.25);
+      if (d.kind.startsWith('C')) {
+        // counter contact: a small box with "n" on the blade's actuator line
+        final m = bladeMid(1, no, closed);
+        dashed(m.dx, m.dy, -0.2, m.dy);
+        final r = Rect.fromLTRB(-0.75 * g, (m.dy - 0.3) * g, -0.2 * g, (m.dy + 0.3) * g);
+        c.drawRect(r, pen);
+        text('n', Offset(-0.475 * g, m.dy * g), size: 9, bold: true, align: TextAlign.center);
+      }
+      tagText(x: d.kind.startsWith('OL') ? -0.75 : (d.kind.startsWith('C') ? -0.85 : -0.25));
       if (labels && contactNo.contains('-')) {
         final pr = contactNo.split('-');
         text(pr[0], Offset(1.18 * g, 0.55 * g), size: 8.5, col: const Color(0xFF5A6578));
@@ -766,6 +784,22 @@ void paintSymbol(Canvas c, SymDef d,
       }
       tagText(x: d.key.startsWith('float') || d.key == 'thermo_nc' || d.key == 'reed_no' ? -1.05 : -0.7);
       pinLabels();
+    case 'coil_cnt':
+    case 'cnt_rst':
+      l(2, 0, 2, 1.25);
+      l(2, 2.75, 2, 4);
+      final r = Rect.fromLTRB(0.7 * g, 1.25 * g, 3.3 * g, 2.75 * g);
+      c.drawRect(r, Paint()..color = on ? const Color(0xFFBDF2D3) : (bad ? const Color(0xFFFFD6DB) : Colors.white));
+      c.drawRect(r, live ? act : pen);
+      if (d.key == 'coil_cnt') {
+        // the count input: n, and the preset
+        text('n=${p['N'] ?? 6}', Offset(2 * g, 2 * g), size: 10, bold: true, align: TextAlign.center);
+      } else {
+        text('R', Offset(2 * g, 2 * g), size: 11, bold: true, align: TextAlign.center);
+      }
+      tagText(y: 2, x: 0.5);
+      pinLabels();
+      if (look?.note != null) text(look!.note!, Offset(2.0 * g, 3.4 * g), size: 9, bold: true, col: const Color(0xFF5A6578), align: TextAlign.center);
     case 'coil_kc':
     case 'coil_ka':
     case 'coil_kt':

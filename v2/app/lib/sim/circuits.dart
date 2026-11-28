@@ -40,6 +40,8 @@ class _P {
   static PartSpec kt(String id, String mode, double t) => () => Comp(id, 'timer', p: {'mode': mode, 'T': t});
   static PartSpec ka(String id) => () => Comp(id, 'relay');
   static PartSpec ls(String id, String lb) => () => Comp(id, 'ls', p: {'lb': lb});
+  static PartSpec sel(String id, String lb) => () => Comp(id, 'sel', p: {'lb': lb});
+  static PartSpec kc(String id, int n) => () => Comp(id, 'cnt', p: {'N': n});
 }
 
 class SimTask {
@@ -174,6 +176,45 @@ final List<Circuit> kCircuits = [
     tasks: [_tPower, _run('شغّل المحرك بالضاغط S1', 'M1'),
       SimTask('اضغط S0، وستجد المحرك ما زال يعمل', (l) => !isOn(l, 'KA1') && motorRunning(l, 'M1')),
       _stop('انتظر حتى يتوقف من تلقاء نفسه', 'M1')],
+  ),
+  // on-delay timer at work
+  Circuit(
+    id: 'c_on_run', group: 'دوائر المؤقت', title: 'تشغيل محرك لمدة محددة ثم يتوقف وحده (مؤقت تأخير توصيل)', short: 'التشغيل لمدة محددة',
+    desc: 'الضاغط S1 يشغّل K1 ويُمسك عليه، ومع ملف K1 يتغذى ملف المؤقت KT1 (تأخير توصيل). بعد الزمن تُفتح نقطة المؤقت المغلقة 15-16 '
+        'الموصّلة قبل الملفين، فينفصل K1 ويتوقف المحرك وحده، وينفصل المؤقت فتعود نقطته، لكن الإمساك قد انفك.',
+    tip: 'رمز ملف مؤقت تأخير التوصيل مربع عليه علامة X، والنقطة المغلقة 15-16 تُفتح بعد الزمن. مثال ذلك: سير يعمل دورة واحدة لمدة ثابتة.',
+    parts: [..._P.base(), _P.k('K1'), _P.ol('F2', 'K1'), _P.kt('KT1', 'on', 6), _P.stop('S0', 'إيقاف'), _P.start('S1', 'تشغيل'), _P.lamp('H1', 'g', 'تشغيل'), _P.m('M1')],
+    wires: [..._PW.feed(), ..._PW.qk('K1'), ..._PW.om('F2', 'M1'), ..._PW.ctl(),
+      ...W('F1.2 F2.95|F2.96 S0.11|S0.12 S1.13|S1.13 K1.13|S1.14 K1.14|K1.14 KT1.15|KT1.16 K1.A1|K1.A1 KT1.A1|K1.A1 H1.X1'),
+      ..._n(['K1.A2', 'KT1.A2', 'H1.X2'])],
+    tasks: [_tPower, _run('شغّل المحرك بالضاغط S1', 'M1'), SimTask('انتظر: المحرك يتوقف وحده بعد زمن المؤقت', (l) => !isOn(l, 'K1') && !l['KT1'].s.on),
+      _run('شغّله مرة أخرى، ولاحظ أن المؤقت يبدأ العدّ من الصفر', 'M1')],
+  ),
+  Circuit(
+    id: 'c_on_warn', group: 'دوائر المؤقت', title: 'إنذار قبل تشغيل الماكينة ثم يعمل المحرك بعد زمن (مؤقت تأخير توصيل)', short: 'إنذار قبل التشغيل',
+    desc: 'في السيور الطويلة لا بد أن ينبّه الخط العمال قبل أن يتحرك. الضاغط S1 يُمسك المرحّل KA1، فيتغذى المؤقت KT1 وتنير لمبة الإنذار H2 من نقطته المغلقة 15-16. '
+        'وبعد الزمن تنتقل نقطة المؤقت: تنطفئ لمبة الإنذار وتُغلق 15-18 فتشغّل K1 والمحرك.',
+    tip: 'نقطتا المؤقت 15-16 و 15-18 لهما طرف مشترك 15، فإحداهما تعمل قبل الزمن والأخرى بعده، ولا تعملان معًا أبدًا.',
+    parts: [..._P.base(), _P.ka('KA1'), _P.kt('KT1', 'on', 5), _P.k('K1'), _P.ol('F2', 'K1'), _P.stop('S0', 'إيقاف'), _P.start('S1', 'تشغيل'),
+      _P.lamp('H1', 'g', 'تشغيل'), _P.lamp('H2', 'y', 'إنذار'), _P.m('M1')],
+    wires: [..._PW.feed(), ..._PW.qk('K1'), ..._PW.om('F2', 'M1'), ..._PW.ctl(),
+      ...W('F1.2 F2.95|F2.96 S0.11|S0.12 S1.13|S1.13 KA1.11|S1.14 KA1.14|KA1.14 KA1.A1|S0.12 KA1.21|KA1.24 KT1.A1|KA1.24 KT1.15|KT1.16 H2.X1|KT1.18 K1.A1|K1.A1 H1.X1'),
+      ..._n(['KA1.A2', 'KT1.A2', 'K1.A2', 'H1.X2', 'H2.X2'])],
+    tasks: [_tPower, SimTask('اضغط S1: لمبة الإنذار تنور والمحرك لسه واقف', (l) => isOn(l, 'KA1') && l['H2'].s.v > 150 && !isOn(l, 'K1')),
+      SimTask('بعد زمن المؤقت: الإنذار ينطفئ والمحرك يعمل', (l) => motorRunning(l, 'M1') && l['H2'].s.v < 50), _stop('أوقف بالضاغط S0', 'M1')],
+  ),
+  Circuit(
+    id: 'c_flash', group: 'دوائر المؤقت', title: 'لمبة تومض (فلاشر) بمؤقتين تأخير توصيل', short: 'الفلاشر بمؤقتين',
+    desc: 'المؤقت KT1 يعدّ زمن الإطفاء، ثم تُغلق نقطته 15-18 فتنير اللمبة H1 ويبدأ KT2 يعدّ زمن الإضاءة. وبعد زمنه تُفتح نقطة KT2 المغلقة 15-16 '
+        'التي تغذي KT1، فينفصل KT1 وتنطفئ اللمبة وينفصل KT2، فتعود نقطته وتبدأ الدورة من جديد.',
+    tip: 'هذه دائرة تذبذب: كل مؤقت يفصل الآخر. وبنفس الفكرة تُبنى لمبات التحذير الوامضة وصمامات التصريف التي تفتح كل فترة.',
+    parts: [() => Comp('SUP', 'sup'), () => Comp('F1', 'mcb1'), _P.ka('KA1'), _P.kt('KT1', 'on', 1), _P.kt('KT2', 'on', 1), _P.stop('S0', 'إيقاف'), _P.start('S1', 'تشغيل'), _P.lamp('H1', 'y', 'فلاشر')],
+    wires: [..._PW.ctl(),
+      ...W('F1.2 S0.11|S0.12 S1.13|S1.13 KA1.11|S1.14 KA1.14|KA1.14 KA1.A1|S0.12 KA1.21|KA1.24 KT2.15|KT2.16 KT1.A1|KA1.24 KT1.15|KT1.18 KT2.A1|KT2.A1 H1.X1'),
+      ..._n(['KA1.A2', 'KT1.A2', 'KT2.A2', 'H1.X2'])],
+    tasks: [_tPower, SimTask('شغّل بالضاغط S1، وانتظر حتى تنير اللمبة', (l) => isOn(l, 'KA1') && l['H1'].s.v > 150),
+      SimTask('تنطفئ وحدها بعد زمن KT2', (l) => isOn(l, 'KA1') && l['H1'].s.v < 50), SimTask('ثم تنير من جديد: الفلاشر شغال', (l) => l['H1'].s.v > 150),
+      SimTask('أوقف بالضاغط S0', (l) => !isOn(l, 'KA1'))],
   ),
   // 7
   Circuit(
@@ -585,9 +626,72 @@ final List<Circuit> kLineCircuits = [
   ),
 ];
 
+// ---------------------------------------------------------------- extra sheets on the panel
+// The extra ready-made sheets (lib/schem/ladder.dart x_*) as panel-lab exercises, so
+// every ready-made circuit can be tried on a real panel after it is simulated.
+final List<Circuit> kExtraCircuits = [
+  Circuit(
+    id: 'x_jog', group: 'دوائر إضافية', title: 'تشغيل لحظي ومستمر بمفتاح اختيار', short: 'لحظي ومستمر',
+    desc: 'مفتاح الاختيار S3 على التوالي مع نقطة الإمساك 13-14. لو S3 مقفول الإمساك شغال والمحرك يكمّل بعد ما تشيل صباعك من S1، ولو مفتوح المحرك يشتغل طول ما S1 مضغوط بس (تشغيل لحظي JOG للضبط).',
+    tip: 'التشغيل اللحظي بيستخدم في ضبط السيور والماكينات: العامل يحرّك الماكينة حتة حتة.',
+    parts: [..._P.base(), _P.k('K1'), _P.ol('F2', 'K1'), _P.stop('S0', 'إيقاف'), _P.start('S1', 'تشغيل'), _P.sel('S3', 'مستمر'), _P.lamp('H1', 'g', 'تشغيل'), _P.m('M1')],
+    wires: [..._PW.feed(), ..._PW.qk('K1'), ..._PW.om('F2', 'M1'), ..._PW.ctl(),
+      ...W('F1.2 F2.95|F2.96 S0.11|S0.12 S1.13|S1.13 S3.13|S3.14 K1.13|K1.14 S1.14|S1.14 K1.A1|K1.A1 H1.X1'),
+      ..._n(['K1.A2', 'H1.X2'])],
+    tasks: [_tPower, SimTask('S3 مفتوح: اضغط S1 والمحرك يشتغل طول ما إنت ضاغط', (l) => _pressed(l, 'S1') && isOn(l, 'K1') && l['S3'].s.pos == 0),
+      SimTask('اقلب S3 على مستمر وشغّل بـS1: المحرك يكمّل لوحده', (l) => l['S3'].s.pos != 0 && !_pressed(l, 'S1') && motorRunning(l, 'M1')),
+      _stop('أوقف بـS0', 'M1')],
+  ),
+  Circuit(
+    id: 'x_tank', group: 'دوائر إضافية', title: 'ملء خزان تلقائيًا بطلمبة وعوّامتين', short: 'خزان بعوّامتين',
+    desc: 'العوامة الواطية B1 نقطتها المقفولة بتشغّل K1 لما المية توطى تحتها، ونقطة K1 13-14 بتمسك لحد ما العوامة العالية B2 تفتح نقطتها المقفولة لما الخزان يتملى.',
+    tip: 'الإمساك على التوازي مع العوامة الواطية بس، والعالية على التوالي مع الملف.',
+    parts: [..._P.base(), _P.k('K1'), _P.ol('F2', 'K1'), _P.stop('S0', 'إيقاف'), _P.lamp('H1', 'b', 'الطلمبة'), _P.m('M1'), _mach('tank', motor: 'M1')],
+    wires: [..._PW.feed(), ..._PW.qk('K1'), ..._PW.om('F2', 'M1'), ..._PW.ctl(),
+      ...W('F1.2 F2.95|F2.96 S0.11|S0.12 W1.S11|W1.S11 K1.13|W1.S12 K1.14|K1.14 W1.S21|W1.S22 K1.A1|K1.A1 H1.X1'),
+      ..._n(['K1.A2', 'H1.X2'])],
+    tasks: [_tPower, _run('المية تحت العوامة الواطية: الطلمبة تشتغل لوحدها', 'M1'),
+      SimTask('الخزان يتملى لحد العوامة العالية والطلمبة تقف', (l) => _sw(l, 1) && !isOn(l, 'K1'))],
+  ),
+  Circuit(
+    id: 'x_hoist', group: 'دوائر إضافية', title: 'ونش رفع وإنزال بضغط مستمر ومفاتيح حد', short: 'ونش رفع',
+    desc: 'S1 بيرفع وS2 بينزّل طول ما إنت ضاغط (من غير إمساك). مفتاح الحد العلوي B2 بيوقف الرفع، والسفلي B1 بيوقف التنزيل، ونقطة مقفولة من كل كونتاكتور قبل ملف التاني.',
+    tip: 'الضغط المستمر أمان: لو العامل ساب الزرار الحمل يقف مكانه.',
+    mech: const [['K1', 'K2']],
+    parts: [..._P.base(), _P.k('K1'), _P.ol('F2', 'K1'), _P.k('K2'), _P.stop('S0', 'إيقاف'), _P.start('S1', 'رفع'), _P.start('S2', 'تنزيل'),
+      _P.lamp('H1', 'g', 'رفع'), _P.lamp('H2', 'b', 'تنزيل'), _P.m('M1'), _mach('hoist', motor: 'M1')],
+    wires: [..._PW.feed(), ..._PW.qk('K1'), ..._PW.kk('K1', 'K2'), ..._PW.rev('K1', 'K2'), ..._PW.om('F2', 'M1'), ..._PW.ctl(),
+      ...W('F1.2 F2.95|F2.96 S0.11|S0.12 S1.13|S1.13 S2.13|S1.14 W1.S21|W1.S22 K2.21|K2.22 K1.A1|K1.A1 H1.X1|S2.14 W1.S11|W1.S12 K1.21|K1.22 K2.A1|K2.A1 H2.X1'),
+      ..._n(['K1.A2', 'K2.A2', 'H1.X2', 'H2.X2'])],
+    tasks: [_tPower, SimTask('ارفع الحمل بـS1 لحد مفتاح الحد العلوي', (l) => _sw(l, 1) && !isOn(l, 'K1')),
+      SimTask('نزّله بـS2 لحد مفتاح الحد السفلي', (l) => _sw(l, 0) && !isOn(l, 'K2'))],
+  ),
+  Circuit(
+    id: 'x_press', group: 'دوائر إضافية', title: 'مكبس نيوماتيك: دورة واحدة بزرار', short: 'مكبس نيوماتيك',
+    desc: 'S1 بيمسك الريليه KA1 بشرط القطعة موجودة (الفوتوسل B3)، ونقطة KA1 21-24 بتفتح صمام المكبس Y1 فالذراع تنزل. '
+        'لما توصل تحت (B2) الريليه KA2 يشتغل ونقطته المقفولة 11-12 تفك إمساك KA1، فالصمام يقفل والذراع ترجع بالياي.',
+    tip: 'نقطة KA2 المقفولة على التوالي مع ملف KA1: دي اللي بتخلّي الدورة واحدة بس مهما فضلت ضاغط.',
+    parts: [() => Comp('SUP', 'sup'), () => Comp('F1', 'mcb1'), _P.ka('KA1'), _P.ka('KA2'), _P.stop('S0', 'إيقاف'), _P.start('S1', 'كبس'), _mach('press')],
+    wires: [..._PW.ctl(),
+      ...W('F1.2 S0.11|S0.12 S1.13|S1.14 W1.S33|W1.S34 KA2.11|S1.13 KA1.11|KA1.14 KA2.11|KA2.12 KA1.A1|S0.12 W1.S23|W1.S24 KA2.A1|S0.12 KA1.21|KA1.24 W1.A1'),
+      ..._n(['KA1.A2', 'KA2.A2', 'W1.A2'])],
+    tasks: [_tPower, SimTask('اضغط S1: الذراع تنزل', (l) => _cv(l, 'Y1')), SimTask('توصل تحت وترجع لوحدها', (l) => !_cv(l, 'Y1') && _count(l, 'قطع اتكبست') >= 1)],
+  ),
+];
+
 Circuit? circuitById(String id) {
-  for (final c in [...kCircuits, ...kLineCircuits]) {
+  for (final c in [...kCircuits, ...kLineCircuits, ...kExtraCircuits]) {
     if (c.id == id) return c;
   }
   return null;
+}
+
+
+/// the panel-lab exercise of a ready-made sheet (lib/schem/ladder.dart kReady): the
+/// circuit with the same id, or for the machine sheets the production line that wires
+/// the same machine the same way
+String? labCircuitFor(String readyId) {
+  if (circuitById(readyId) != null) return readyId;
+  const twins = {'x_sort': 'l_sort', 'x_fill': 'l_fill', 'x_lift': 'l_lift'};
+  return twins[readyId];
 }

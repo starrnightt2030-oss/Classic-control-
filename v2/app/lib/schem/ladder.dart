@@ -40,6 +40,14 @@ E prox(String t) => E('prox_ind', t);
 E photo(String t) => E('photo', t);
 E reed(String t) => E('reed_no', t);
 E valve(String t) => E('yv', t, const {'V': 220.0, 'W': 6.0, 'pf': 0.7});
+E counter(String t, int n) => E('coil_cnt', t, {'N': n});
+E cntRst(String t) => E('cnt_rst', t);
+E cno(String t) => E('cno', t);
+E cnc(String t) => E('cnc', t);
+E heat(String t) => E('heat', t);
+E thermo(String t) => E('thermo_nc', t);
+E pressNo(String t) => E('press_no', t);
+E sele(String t) => E('sel', t);
 E floatNo(String t) => E('float_no', t);
 E floatNc(String t) => E('float_nc', t);
 
@@ -355,6 +363,44 @@ final List<ReadyCircuit> kReady = [
               [tno('KT1'), Par([[coil('K1')], [lamp('H1', 'g')]])],
             ]),
           ])),
+  ReadyCircuit('c_on_run', 'دوائر المؤقت', 'تشغيل محرك لمدة محددة ثم يتوقف وحده (مؤقت تأخير توصيل)', 'نقطة المؤقت المغلقة 15-16 قبل الملف تفك الإمساك بعد الزمن.',
+      () => _make('التشغيل لمدة محددة', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            stop('S0'),
+            ..._latch('S1', 'K1'),
+            tnc('KT1'),
+            Par([[coil('K1')], [timer('KT1', 'on', 6)], [lamp('H1', 'g')]]),
+          ])),
+  ReadyCircuit('c_on_warn', 'دوائر المؤقت', 'إنذار قبل تشغيل الماكينة ثم يعمل المحرك بعد زمن', 'نقطة المؤقت 15-16 للإنذار قبل الزمن، و15-18 للمحرك بعده.',
+      () => _make('إنذار قبل التشغيل', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), relay('KA1')],
+              [
+                no('KA1', '21-24'),
+                Par([
+                  [timer('KT1', 'on', 5)],
+                  [tnc('KT1'), lamp('H2', 'y')],
+                  [tno('KT1'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+                ])
+              ],
+            ]),
+          ])),
+  ReadyCircuit('c_flash', 'دوائر المؤقت', 'لمبة تومض (فلاشر) بمؤقتين تأخير توصيل', 'KT1 يعدّ زمن الإطفاء وKT2 زمن الإضاءة، وكل مؤقت يفصل الآخر.',
+      () => _make('الفلاشر بمؤقتين', (l) => 2, [
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), relay('KA1')],
+              [
+                no('KA1', '21-24'),
+                Par([
+                  [tnc('KT2'), timer('KT1', 'on', 1)],
+                  [tno('KT1'), Par([[timer('KT2', 'on', 1)], [lamp('H1', 'y')]])],
+                ])
+              ],
+            ]),
+          ])),
   ReadyCircuit('c_seq_on', 'تشغيل أكثر من محرك', 'محركان: لا يعمل الثاني إلا إذا كان الأول يعمل', 'نقطة مفتوحة من K1 على التوالي مع ملف K2.',
       () => _make('الثاني بعد الأول', (l) => l.dol([('K1', 'F2', 'M1'), ('K2', 'F3', 'M2')]), [
             olnc('F2'),
@@ -587,9 +633,9 @@ final List<ReadyCircuit> kReady = [
       () => _make('مكبس نيوماتيك', (l) => 2, [
             stop('S0'),
             Par([
-              [Par([[start('S1'), photo('B3')], [no('KA1', '13-14')]]), nc('KA2', '21-22'), relay('KA1')],
+              [Par([[start('S1'), photo('B3')], [no('KA1', '11-14')]]), nc('KA2', '11-12'), relay('KA1')],
               [reed('B2'), relay('KA2')],
-              [no('KA1', '23-24'), valve('Y1')],
+              [no('KA1', '21-24'), valve('Y1')],
             ]),
           ]), plant: 'press'),
   ReadyCircuit('x_fill', 'ماكينات وخطوط إنتاج', 'خط تعبئة زجاجات أوتوماتيك', 'KA0 بيمسك تشغيل الخط. الفوتوسل B1 بيشغّل KA1: السير يقف والصمام Y1 يفتح، لحد ما حساس المستوى B2 يحس إن الزجاجة اتملت.',

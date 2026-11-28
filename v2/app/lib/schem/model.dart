@@ -214,6 +214,10 @@ class SchemDoc {
           out[s.id] = '67-68';
         case 'TNC':
           out[s.id] = '55-56';
+        case 'CNO':
+          out[s.id] = '11-14';
+        case 'CNC':
+          out[s.id] = '11-12';
         case 'NO':
           final n = (no[s.tag] = (no[s.tag] ?? 0) + 1);
           out[s.id] = '${n}3-${n}4';
@@ -361,6 +365,7 @@ class SchemDoc {
       if (s.sym == 'coil_kc' || s.sym == 'kc3') name = 'كونتاكتور';
       if (s.sym == 'coil_ka') name = 'مرحّل مساعد';
       if (s.sym == 'coil_kt') name = 'مؤقت زمني';
+      if (s.sym == 'coil_cnt' || s.sym == 'cnt_rst') name = 'عدّاد بضبط مسبق';
       if (s.sym == 'ol3') name = 'أوفرلود حراري';
       final aux = syms.where((o) => o.tag == s.tag && o.d.role == SymRole.contact).length;
       var sp = spec(kc ? syms.firstWhere((o) => o.tag == s.tag && o.sym == 'coil_kc', orElse: () => s) : s);

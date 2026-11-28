@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../lab/lab_page.dart';
 import '../lab/projects.dart';
 import '../services/audio_service.dart';
 import '../sim/engine.dart';
@@ -45,7 +46,11 @@ class SchemPage extends StatefulWidget {
 
   /// open this machine next to the drawing (a key of kPlants)
   final String? plant;
-  const SchemPage({super.key, this.deliver, this.demo = 0, this.initial, this.plant});
+
+  /// the panel-lab exercise of this ready-made circuit (lib/sim/circuits.dart): a
+  /// button opens the same circuit on the real panel, wired, to run it and rewire it
+  final String? labCircuit;
+  const SchemPage({super.key, this.deliver, this.demo = 0, this.initial, this.plant, this.labCircuit});
   @override
   State<SchemPage> createState() => _SchemPageState();
 }
@@ -1999,6 +2004,19 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 _tool(Icons.add_rounded, 'مكتبة الرموز', () => setState(() => libOpen = !libOpen), active: libOpen),
                 _SimButton(on: running, onTap: _simulate),
+                if (widget.labCircuit != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Tooltip(
+                      message: 'افتح نفس الدايرة على لوحة حقيقية متوصلة: شغّلها، وبعدين امسح الأسلاك ووصّلها بنفسك',
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: CC.amber, foregroundColor: const Color(0xFF1A1300), visualDensity: VisualDensity.compact),
+                        onPressed: _openOnPanel,
+                        icon: const Icon(Icons.developer_board_rounded, size: 20),
+                        label: const Text('جرّبها على اللوحة', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ),
                 _tool(Icons.speed_rounded, 'أجهزة القياس', _pickMeter, active: meter != null),
                 _tool(Icons.troubleshoot_rounded, 'تشخيص الأعطال', _diagMenu, active: diagnosing),
                 _tool(Icons.precision_manufacturing_rounded, 'الماكينة', _pickPlant, active: plant != null),
@@ -2034,6 +2052,14 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
         icon: Icon(Icons.palette_outlined, color: running ? CC.line2 : col, size: 26),
       ),
     );
+  }
+
+  /// the same circuit in the panel lab, already wired with the reference solution
+  void _openOnPanel() {
+    final id = widget.labCircuit;
+    if (id == null) return;
+    if (running) _simulate(); // stop the drawing's simulation first
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabPage(exercise: id, prewired: true)));
   }
 
   Widget _tool(IconData i, String tip, VoidCallback? onTap, {bool active = false, bool danger = false}) => Padding(

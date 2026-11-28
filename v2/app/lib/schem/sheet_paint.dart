@@ -28,6 +28,10 @@ SymLook? lookOf(SPlaced s, SchemSim? sim) {
       }
       String? note;
       if (c.type == 'timer' && c.s.on) note = '${math.min(c.s.el, c.num_('T')).toStringAsFixed(1)}s';
+      if (c.type == 'cnt') {
+        if (s.sym == 'cnt_rst') return SymLook(energised: sim.lab.nets?.vAcross('${c.id}.R1', '${c.id}.R2') != null && sim.lab.nets!.vAcross('${c.id}.R1', '${c.id}.R2') > 150);
+        note = '${c.s.cnt}/${c.num_('N').round()}';
+      }
       if (c.s.hum) note = 'HUM';
       if (c.s.dead) note = 'BURNT';
       return SymLook(energised: c.s.on, fault: c.s.hum || c.s.dead, note: note);

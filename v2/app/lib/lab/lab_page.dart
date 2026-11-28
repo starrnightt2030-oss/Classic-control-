@@ -41,7 +41,11 @@ class LabPage extends StatefulWidget {
 
   /// open one of the classic circuits as a wiring exercise (devices mounted, schematic beside)
   final String? exercise;
-  const LabPage({super.key, this.demo = 0, this.exercise});
+
+  /// open the exercise already wired with its solution (from a ready-made sheet): run
+  /// it, then clear the wires and wire it again by hand
+  final bool prewired;
+  const LabPage({super.key, this.demo = 0, this.exercise, this.prewired = false});
   @override
   State<LabPage> createState() => _LabPageState();
 }
@@ -158,7 +162,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final exId = widget.exercise;
     final c = exId == null ? null : circuitById(exId);
     if (c != null) ex = buildExercise(c);
-    final s = widget.demo > 0 ? null : prefs.getString(_storeKey);
+    final s = widget.demo > 0 || widget.prewired ? null : prefs.getString(_storeKey);
     LabDoc d;
     try {
       d = ex != null ? (s == null ? ex!.doc : LabDoc.fromJsonString(s)) : switch (widget.demo) {
@@ -187,6 +191,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       }
       if (widget.demo == 2) setState(() => libOpen = true);
       if (ex != null) setState(() => schemOpen = true);
+      if (widget.prewired && ex != null && doc.wires.isEmpty) {
+        _wireSolution();
+        _toast('الدايرة متوصلة جاهزة: ارفع التغذية وجرّبها. وبعدها امسح الأسلاك ووصّلها بنفسك.');
+      }
       if (widget.demo == 6) {
         // preview: the exercise wired with its reference solution and started
         for (final w in ex!.reference) {
@@ -204,7 +212,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     });
   }
 
-  String get _storeKey => widget.exercise == null ? _prefKey : 'lab_ex_${widget.exercise}';
+  String get _storeKey => widget.exercise == null ? _prefKey : (widget.prewired ? 'lab_try_${widget.exercise}' : 'lab_ex_${widget.exercise}');
 
   void _persist() {
     if (widget.demo > 0) return;
@@ -283,12 +291,19 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final e = ex;
     if (e == null || !_editable()) return;
     _snapshot();
+    _wireSolution();
+    _toast('هذا هو التوصيل الصحيح. جرّب أن تمسحه وتوصّله بنفسك.');
+  }
+
+  /// lay the reference wiring on the board (the wires laid neatly)
+  void _wireSolution() {
+    final e = ex;
+    if (e == null) return;
     doc.wires.clear();
     for (final w in e.reference) {
       final col = w.power ? (const {'br': 'br', 'bk': 'bk', 'gr': 'gy', 'gy': 'ge', 'bu': 'bu'}[w.col] ?? 'rd') : (w.col == 'bu' ? 'bu' : 'rd');
       doc.wires.add(LabWire(w.a, w.b, col));
     }
-    _toast('هذا هو التوصيل الصحيح. جرّب أن تمسحه وتوصّله بنفسك.');
     _changed();
   }
 
@@ -369,6 +384,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 FilledButton.icon(onPressed: _checkWiring, icon: const Icon(Icons.fact_check_outlined), label: const Text('فحص التوصيل')),
                 OutlinedButton.icon(onPressed: _showSolution, icon: const Icon(Icons.lightbulb_outline_rounded), label: const Text('عرض الحل')),
+                if (doc.wires.isNotEmpty)
+                  OutlinedButton.icon(
+                      onPressed: _clearWires, icon: const Icon(Icons.layers_clear_rounded, color: CC.red), label: const Text('امسح الأسلاك ووصّل بنفسك')),
                 OutlinedButton.icon(onPressed: _resetExercise, icon: const Icon(Icons.restart_alt_rounded), label: const Text('بدء من جديد')),
               ]),
             ]),

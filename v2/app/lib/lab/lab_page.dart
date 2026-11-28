@@ -1939,7 +1939,11 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             break;
           }
           final pl = l.plants[p.id];
-          if (pl != null) pl.tap(0.25, 0.5); // put a part / box on the machine
+          if (pl != null) {
+            // put a part / box on the machine (where on it: some machines read it)
+            final at = mm == null ? const Offset(0.25, 0.5) : (mm - p.rect.topLeft);
+            pl.tap(mm == null ? at.dx : (at.dx / p.rect.width).clamp(0.0, 1.0), mm == null ? at.dy : (at.dy / p.rect.height).clamp(0.0, 1.0));
+          }
           if (p.p['kind'] == 'tank') {
             l.actuate(p.id, 'valve');
             _toast(l[p.id].s.valve ? 'فُتح محبس التصريف: الخزان يفرغ.' : 'أُغلق محبس التصريف.');

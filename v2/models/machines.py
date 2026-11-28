@@ -1130,8 +1130,587 @@ def line3():
     made["proto_box"].location = (0.3, 0.0, 0.8)
 
 
+# ----------------------------------------------------------------- production lines 16–27
+def pusher(px, yb, tag, g, z=0.92, stroke=0.55):
+    """pneumatic cylinder on the near side of a belt, pushing along +Y; its rod and
+    plate are the group [g] (moved by the lab); valve [tag] with its coil lamp"""
+    BX(px - 0.1, px + 0.1, yb - 0.66, yb - 0.05, 0.0, z - 0.14, P_["alu"])
+    C(0.04, (px, yb - 0.6, z), (px, yb - 0.08, z), P_["alu"], verts=32)
+    for yy in (yb - 0.6, yb - 0.1):
+        BX(px - 0.05, px + 0.05, yy - 0.02, yy + 0.02, z - 0.05, z + 0.05, P_["steel"])
+    BX(px + 0.07, px + 0.18, yb - 0.48, yb - 0.37, z + 0.06, z + 0.12, P_["dark"])
+    BX(px + 0.09, px + 0.16, yb - 0.47, yb - 0.4, z + 0.12, z + 0.18, P_["blue"])
+    lamp(tag, (px + 0.125, yb - 0.435, z + 0.195), (1.0, 0.75, 0.05), r=0.01, base=False)
+    label(tag, (px + 0.125, yb - 0.49, z + 0.1), 0.04, P_["white"])
+    C(0.012, (px, yb - 0.1, z), (px, yb + 0.02, z), P_["chrome"], g, verts=20)
+    BX(px - 0.15, px + 0.15, yb + 0.02, yb + 0.04, z - 0.07, z + 0.07, P_["yellow"], g)
+
+
+def bin_(x0, x1, y0, y1, h, m, text=None):
+    BX(x0, x1, y0, y1, 0.0, 0.02, m)
+    for (a, b, c, d) in ((x0, x1, y0, y0 + 0.02), (x0, x1, y1 - 0.02, y1), (x0, x0 + 0.02, y0, y1), (x1 - 0.02, x1, y0, y1)):
+        BX(a, b, c, d, 0.0, h, m)
+    if text:
+        label(text, ((x0 + x1) / 2, y0 - 0.005, h * 0.55), 0.07, P_["white"])
+
+
+def post_eye(x, y, z, tag, facing=(0, 1, 0)):
+    """photo eye on a post beside the belt"""
+    BX(x - 0.02, x + 0.02, y - 0.02, y + 0.02, 0.0, z - 0.04, P_["alu"])
+    photo_eye(x, y + 0.02, z, tag, facing=facing)
+    label(tag, (x + 0.07, y - 0.03, z + 0.06), 0.045, P_["white"])
+
+
+def sort3():
+    """size sorting: three part sizes on one belt. Photo eye B1 is mounted high and sees
+    only the large part in front of pusher Y1; B2 is mounted lower and sees medium and
+    large parts in front of pusher Y2; the small part rides under both into the end bin,
+    where B3 sees it"""
+    L, w = 3.6, 0.5
+    plinth(-0.6, L + 0.7, -1.3, 1.3)
+    belt_machine(L, w)
+    for s in (-1, 1):
+        BX(-0.5, 0.15, s * 0.2 - 0.01, s * 0.2 + 0.01, 0.95, 1.1, P_["alu"])
+    BX(-0.5, 0.15, -0.2, 0.2, 0.93, 0.95, P_["steel"])
+    BX(-0.5, -0.45, -0.2, 0.2, 0.0, 0.95, P_["alu"])
+    yb = -(w / 2 + 0.08)
+    for px, tag, rod, hz, eye, txt, col in ((1.3, "Y1", "rod1", 1.1, "B1", "L", P_["red"]), (2.4, "Y2", "rod2", 0.99, "B2", "M", P_["green"])):
+        bin_(px - 0.3, px + 0.3, w / 2 + 0.17, w / 2 + 0.75, 0.5, col, txt)
+        for sx in (-1, 1):
+            BX(px + sx * 0.2 - 0.01, px + sx * 0.2 + 0.01, w / 2 + 0.03, w / 2 + 0.2, 0.6, 0.8, P_["alu"])
+        pusher(px, yb, tag, rod)
+        # the eye looks across the belt at its height; reflector on the far side
+        xe = px - 0.17
+        BX(xe - 0.02, xe + 0.02, -(w / 2 + 0.14), -(w / 2 + 0.1), 0.0, hz - 0.04, P_["alu"])
+        photo_eye(xe, -(w / 2 + 0.08), hz, eye)
+        label(eye, (xe - 0.08, -(w / 2 + 0.13), hz + 0.06), 0.05, P_["white"])
+        BX(xe - 0.02, xe + 0.02, w / 2 + 0.06, w / 2 + 0.08, hz - 0.05, hz + 0.05, P_["red"])
+        BX(xe - 0.015, xe + 0.015, w / 2 + 0.08, w / 2 + 0.11, 0.0, hz, P_["alu"])
+    # end chute into the bin of small parts, and B3 across the belt end
+    BX(L, L + 0.45, -0.22, 0.22, 0.55, 0.57, P_["steel"])
+    bin_(L + 0.2, L + 0.65, -0.3, 0.3, 0.45, P_["blue"], "S")
+    BX(L - 0.12, L - 0.08, -(w / 2 + 0.14), -(w / 2 + 0.1), 0.0, 0.84, P_["alu"])
+    photo_eye(L - 0.1, -(w / 2 + 0.08), 0.88, "B3")
+    label("B3", (L - 0.18, -(w / 2 + 0.13), 0.94), 0.05, P_["white"])
+    # the three parts to clone (bottom centre at the origin)
+    BX(-0.06, 0.06, -0.06, 0.06, 0.0, 0.08, P_["blue"], "proto_s", bw=0.006)
+    BX(-0.09, 0.09, -0.09, 0.09, 0.0, 0.17, P_["green"], "proto_m", bw=0.008)
+    BX(-0.12, 0.12, -0.12, 0.12, 0.0, 0.27, P_["red"], "proto_l", bw=0.01)
+    made = nodes({"rod1": (0, 0, 0), "rod2": (0, 0, 0), "proto_s": (0, 0, 0), "proto_m": (0, 0, 0), "proto_l": (0, 0, 0)})
+    made["proto_s"].location = (0.3, 0.0, 0.82)
+    made["proto_m"].location = (0.3, 0.0, 0.82)
+    made["proto_l"].location = (0.3, 0.0, 0.82)
+
+
+def pack6():
+    """filling and packing: belt A (M1) brings the products and drops them at its end
+    into a carton waiting on belt B (M2) below; photo eye B1 counts every product that
+    drops, B2 sees the carton in the filling place"""
+    LA, top_a = 2.4, 1.05
+    xb0, LB, top_b = 2.05, 2.6, 0.62
+    plinth(-0.5, xb0 + LB + 0.4, -1.0, 1.0)
+    # belt A (narrow, high)
+    wa = 0.22
+    for s in (-1, 1):
+        BX(0, LA, s * (wa / 2 + 0.005), s * (wa / 2 + 0.04), top_a - 0.1, top_a + 0.03, P_["alu"])
+        for x in (0.15, LA - 0.2):
+            BX(x - 0.02, x + 0.02, s * (wa / 2 + 0.02) - 0.02, s * (wa / 2 + 0.02) + 0.02, 0.0, top_a - 0.1, P_["alu"])
+    BX(0.02, LA - 0.02, -wa / 2, wa / 2, top_a - 0.01, top_a, P_["belt"], bw=0.002)
+    for x in (0.04, LA - 0.04):
+        C(0.045, (x, -wa / 2, top_a - 0.045), (x, wa / 2, top_a - 0.045), P_["belt"], verts=28)
+    motor(0.25, -(wa / 2 + 0.06), top_a - 0.2, axis="Y", length=0.16, r=0.05)
+    label("M1", (0.25, -(wa / 2 + 0.1), top_a - 0.35), 0.06, P_["white"])
+    lamp("M1", (0.45, -(wa / 2 + 0.05), top_a + 0.06), (0.1, 1.0, 0.3), r=0.015)
+    # hopper feeding belt A
+    BX(-0.35, 0.25, -0.2, 0.2, top_a + 0.12, top_a + 0.14, P_["stainless"])
+    for s in (-1, 1):
+        BX(-0.35, 0.25, s * 0.2 - 0.01, s * 0.2 + 0.01, top_a + 0.14, top_a + 0.45, P_["stainless"])
+    BX(-0.37, -0.35, -0.2, 0.2, top_a + 0.14, top_a + 0.45, P_["stainless"])
+    # chute at the end of A
+    BX(LA - 0.05, LA + 0.12, -0.1, 0.1, top_a - 0.08, top_a - 0.06, P_["steel"])
+    # B1 at the end of belt A
+    BX(LA - 0.1, LA - 0.06, -(wa / 2 + 0.1), -(wa / 2 + 0.06), 0.0, top_a + 0.06, P_["alu"])
+    photo_eye(LA - 0.08, -(wa / 2 + 0.04), top_a + 0.08, "B1")
+    label("B1", (LA - 0.2, -(wa / 2 + 0.08), top_a + 0.16), 0.05, P_["white"])
+    # belt B (wide, low) along X under the end of A
+    wb = 0.5
+    for s in (-1, 1):
+        BX(xb0, xb0 + LB, s * (wb / 2 + 0.005), s * (wb / 2 + 0.045), top_b - 0.1, top_b + 0.02, P_["alu"])
+        for x in (xb0 + 0.15, xb0 + LB - 0.2):
+            BX(x - 0.025, x + 0.025, s * (wb / 2 + 0.02) - 0.02, s * (wb / 2 + 0.02) + 0.02, 0.0, top_b - 0.1, P_["alu"])
+    BX(xb0 + 0.02, xb0 + LB - 0.02, -wb / 2, wb / 2, top_b - 0.01, top_b, P_["belt"], bw=0.002)
+    for x in (xb0 + 0.04, xb0 + LB - 0.04):
+        C(0.045, (x, -wb / 2, top_b - 0.045), (x, wb / 2, top_b - 0.045), P_["belt"], verts=28)
+    motor(xb0 + LB - 0.15, -(wb / 2 + 0.1), top_b - 0.2, axis="Y", length=0.18, r=0.055)
+    label("M2", (xb0 + LB - 0.15, -(wb / 2 + 0.17), top_b - 0.38), 0.06, P_["white"])
+    lamp("M2", (xb0 + LB - 0.4, -(wb / 2 + 0.05), top_b + 0.06), (0.1, 1.0, 0.3), r=0.015)
+    # B2 sees the carton in the filling place (under the chute)
+    xf = 2.6
+    BX(xf - 0.02, xf + 0.02, -(wb / 2 + 0.14), -(wb / 2 + 0.1), 0.0, top_b + 0.1, P_["alu"])
+    photo_eye(xf, -(wb / 2 + 0.08), top_b + 0.12, "B2")
+    label("B2", (xf - 0.1, -(wb / 2 + 0.13), top_b + 0.2), 0.05, P_["white"])
+    BX(xf - 0.02, xf + 0.02, wb / 2 + 0.06, wb / 2 + 0.08, top_b + 0.05, top_b + 0.17, P_["red"])
+    # roller table for the full cartons
+    X = xb0 + LB
+    for y in (-0.27, 0.27):
+        BX(X, X + 0.5, y - 0.015, y + 0.015, top_b - 0.08, top_b - 0.02, P_["alu"])
+    for i in range(6):
+        C(0.02, (X + 0.04 + i * 0.085, -0.27, top_b - 0.02), (X + 0.04 + i * 0.085, 0.27, top_b - 0.02), P_["chrome"], verts=14)
+    # the product (a can) and the open carton to clone
+    g = "proto_item"
+    C(0.035, (0, 0, 0), (0, 0, 0.11), P_["red"], g, verts=24)
+    C(0.036, (0, 0, 0.1), (0, 0, 0.115), P_["chrome"], g, verts=24)
+    BX(-0.036, 0.036, -0.03, 0.03, 0.03, 0.08, P_["white"], g, bw=0)
+    g = "proto_carton"
+    BX(-0.16, 0.16, -0.12, 0.12, 0.0, 0.012, P_["cardboard"], g, bw=0.002)
+    for (a, b, c, d) in ((-0.16, 0.16, -0.12, -0.11), (-0.16, 0.16, 0.11, 0.12), (-0.16, -0.15, -0.12, 0.12), (0.15, 0.16, -0.12, 0.12)):
+        BX(a, b, c, d, 0.0, 0.2, P_["cardboard"], g, bw=0.002)
+    made = nodes({"proto_item": (0, 0, 0), "proto_carton": (0, 0, 0)})
+    made["proto_item"].location = (0.5, 0.0, top_a)
+    made["proto_carton"].location = (xf, 0.0, top_b)
+
+
+def drill():
+    """automatic drilling station: pneumatic clamp (Y1, reed B1 = clamped), drill head
+    with spindle motor M1 fed down by cylinder Y2 (B2 bottom, B3 top), B4 sees the part"""
+    plinth(-1.0, 1.2, -1.0, 1.0)
+    BX(-0.6, 0.6, -0.4, 0.4, 0.0, 0.8, P_["grey"], bw=0.012)
+    BX(-0.62, 0.62, -0.42, 0.42, 0.8, 0.86, P_["steel"])
+    for x in (-0.4, -0.2, 0.0, 0.2, 0.4):
+        BX(x - 0.012, x + 0.012, -0.42, 0.42, 0.855, 0.862, P_["dark"], bw=0)
+    # column and arm
+    C(0.09, (0.0, 0.25, 0.86), (0.0, 0.25, 2.2), P_["grey"], verts=40)
+    BX(-0.14, 0.14, -0.05, 0.38, 1.85, 2.15, P_["grey"], bw=0.01)
+    label("DRILL", (0.0, -0.055, 2.05), 0.06, P_["white"])
+    # feed cylinder Y2 on the arm
+    C(0.05, (0.0, 0.0, 2.15), (0.0, 0.0, 2.5), P_["alu"], verts=32)
+    BX(0.16, 0.28, -0.04, 0.06, 2.0, 2.08, P_["dark"])
+    BX(0.18, 0.26, -0.03, 0.05, 2.08, 2.14, P_["blue"])
+    lamp("Y2", (0.22, -0.04, 2.11), (1.0, 0.75, 0.05), r=0.012, base=False)
+    label("Y2", (0.22, -0.045, 1.97), 0.04, P_["white"])
+    # B3 (head up) and B2 (head down) on a rail beside the head
+    BX(-0.24, -0.22, -0.03, 0.0, 1.35, 1.85, P_["steel"], bw=0)
+    for z, tag in ((1.78, "B3"), (1.48, "B2")):
+        BX(-0.26, -0.2, -0.05, -0.03, z - 0.02, z + 0.02, P_["dark"])
+        lamp(tag, (-0.23, -0.055, z), (1.0, 0.3, 0.05), r=0.01, base=False)
+        label(tag, (-0.32, -0.05, z - 0.02), 0.04, P_["white"])
+    # the head: spindle motor, gearbox, chuck and bit (moves down along Z)
+    g = "head"
+    BX(-0.11, 0.11, -0.12, 0.1, 1.55, 1.85, P_["blue"], g, bw=0.01)
+    C(0.08, (0.0, -0.01, 1.85), (0.0, -0.01, 2.08), P_["blue"], g, verts=36)
+    label("M1", (0.0, -0.125, 1.7), 0.05, P_["white"], g=g)
+    C(0.04, (0.0, -0.01, 1.55), (0.0, -0.01, 1.45), P_["steel"], g, verts=24)
+    C(0.025, (0.0, -0.01, 1.45), (0.0, -0.01, 1.38), P_["chrome"], g, verts=20)
+    C(0.008, (0.0, -0.01, 1.38), (0.0, -0.01, 1.2), P_["chrome"], g, verts=12)
+    lamp("M1", (0.08, -0.125, 1.8), (0.1, 1.0, 0.3), r=0.012, base=False, g=g)
+    # vise: fixed jaw and the moving jaw (clamp along X), clamp cylinder Y1
+    BX(-0.3, -0.2, -0.12, 0.12, 0.86, 1.0, P_["dark"])
+    C(0.035, (0.55, 0.0, 0.93), (0.3, 0.0, 0.93), P_["alu"], verts=24)
+    BX(0.45, 0.55, 0.08, 0.16, 0.98, 1.04, P_["dark"])
+    BX(0.47, 0.53, 0.09, 0.15, 1.04, 1.08, P_["blue"])
+    lamp("Y1", (0.5, 0.12, 1.1), (1.0, 0.75, 0.05), r=0.01, base=False)
+    label("Y1", (0.5, -0.0, 1.02), 0.04, P_["white"], rot=(90, 0, 0))
+    BX(0.28, 0.32, -0.14, -0.1, 0.95, 0.99, P_["dark"])
+    lamp("B1", (0.3, -0.15, 0.97), (1.0, 0.3, 0.05), r=0.01, base=False)
+    label("B1", (0.38, -0.15, 0.95), 0.04, P_["white"])
+    g = "jaw"
+    BX(0.12, 0.22, -0.12, 0.12, 0.86, 1.0, P_["dark"], g)
+    C(0.015, (0.22, 0.0, 0.93), (0.32, 0.0, 0.93), P_["chrome"], g, verts=12)
+    # B4 sees the part in the vise
+    BX(-0.55, -0.51, -0.42, -0.38, 0.86, 1.05, P_["alu"])
+    photo_eye(-0.53, -0.36, 1.0, "B4", facing=(1, 0, 0))
+    label("B4", (-0.53, -0.43, 1.1), 0.04, P_["white"])
+    # the part (a steel block) and the drilled part
+    BX(-0.2, 0.05, -0.1, 0.1, 0.86, 0.97, P_["copper"], "part", bw=0.004)
+    BX(-0.2, 0.05, -0.1, 0.1, 0.86, 0.97, P_["copper"], "part_done", bw=0.004)
+    C(0.012, (0.0, -0.01, 0.969), (0.0, -0.01, 0.972), P_["dark"], "part_done", verts=16, bw=0)
+    nodes({"head": (0, 0, 0), "jaw": (0, 0, 0), "part": (0, 0, 0), "part_done": (0, 0, 0)})
+
+
+def paint():
+    """spray-painting booth on a conveyor: exhaust fan M2 on the roof (turns about Z),
+    spray gun Y1 inside, photo eye B1 sees the part at the gun; the belt is M1"""
+    L, w = 3.6, 0.4
+    plinth(-0.4, L + 0.5, -1.0, 1.1)
+    belt_machine(L, w)
+    x0, x1 = 1.2, 2.4
+    for s in (-1, 1):
+        BX(x0, x1, s * 0.45 - 0.02, s * 0.45 + 0.02, 0.0, 1.9, P_["white"], bw=0.01) if s > 0 else None
+    BX(x0, x0 + 0.05, -0.47, 0.47, 0.95, 1.9, P_["white"])
+    BX(x1 - 0.05, x1, -0.47, 0.47, 0.95, 1.9, P_["white"])
+    for x in (x0, x1 - 0.05):
+        for y in (-0.47, 0.42):
+            BX(x, x + 0.05, y, y + 0.05, 0.0, 0.95, P_["white"])
+    BX(x0, x1, -0.47, 0.47, 1.9, 1.98, P_["white"], bw=0.01)
+    BX(x0 + 0.05, x1 - 0.05, -0.46, -0.44, 0.97, 1.88, P_["glass"], bw=0)
+    BX(x0 + 0.05, x1 - 0.05, 0.4, 0.43, 0.9, 1.88, P_["grey"], bw=0)
+    label("PAINT BOOTH", ((x0 + x1) / 2, -0.475, 1.92), 0.07, P_["red"])
+    # exhaust fan on the roof
+    xc = (x0 + x1) / 2
+    C(0.3, (xc, 0.0, 1.98), (xc, 0.0, 2.25), P_["grey"], verts=48)
+    C(0.27, (xc, 0.0, 2.25), (xc, 0.0, 2.252), P_["dark"], verts=48)
+    label("M2", (xc, -0.31, 2.08), 0.07, P_["white"])
+    lamp("M2", (xc + 0.4, -0.3, 2.05), (0.1, 1.0, 0.3), r=0.02)
+    spinner("fan", (xc, 0.0, 2.27), "Z", 0.25, 4, P_["alu"], width=0.09, thick=0.01, hub=0.05)
+    for a in (0, 60, 120):
+        r = math.radians(a)
+        C(0.004, (xc - 0.3 * math.cos(r), -0.3 * math.sin(r), 2.3), (xc + 0.3 * math.cos(r), 0.3 * math.sin(r), 2.3), P_["chrome"], verts=6, bw=0)
+    # spray gun on the back wall, aiming at the part; the spray cone is a layer
+    C(0.02, (xc, 0.4, 1.25), (xc, 0.25, 1.15), P_["dark"], verts=16)
+    BX(xc - 0.05, xc + 0.05, 0.3, 0.4, 1.25, 1.35, P_["dark"])
+    lamp("Y1", (xc, 0.28, 1.38), (1.0, 0.75, 0.05), r=0.015, base=False)
+    C(0.012, (xc, 0.25, 1.15), (xc, -0.05, 1.0), P_["red"], "spray", verts=16, bw=0, r2=0.13)
+    # B1 sees the part at the gun
+    BX(xc - 0.12, xc - 0.08, -(w / 2 + 0.12), -(w / 2 + 0.08), 0.0, 0.92, P_["alu"])
+    photo_eye(xc - 0.1, -(w / 2 + 0.06), 0.92, "B1")
+    label("B1", (xc - 0.2, -(w / 2 + 0.1), 0.98), 0.05, P_["white"])
+    # the part: a raw panel on a stand and the painted one
+    for g, m in (("proto_part", P_["steel"]), ("proto_painted", P_["red"])):
+        BX(-0.1, 0.1, -0.06, 0.06, 0.0, 0.03, P_["dark"], g)
+        BX(-0.015, 0.015, -0.015, 0.015, 0.03, 0.08, P_["dark"], g)
+        BX(-0.14, 0.14, -0.012, 0.012, 0.08, 0.34, m, g, bw=0.004)
+    made = nodes({"fan": (xc, 0.0, 2.27), "spray": (0, 0, 0), "proto_part": (0, 0, 0), "proto_painted": (0, 0, 0)})
+    made["proto_part"].location = (0.4, 0.0, 0.82)
+    made["proto_painted"].location = (0.4, 0.0, 0.82)
+
+
+def mixtank():
+    """chemical mixing tank: inlet valves Y1 (material A) and Y2 (material B), agitator
+    M1, drain valve Y3, level switches B1 low, B2 middle, B3 high; the liquid is a layer
+    the lab clips to the level (blue A, A + B unmixed, mixed green)"""
+    plinth(-1.3, 1.5, -1.1, 1.1)
+    for x in (-0.45, 0.45):
+        for y in (-0.4, 0.4):
+            BX(x - 0.04, x + 0.04, y - 0.04, y + 0.04, 0.0, 0.7, P_["steel"])
+    C(0.6, (0, 0, 0.6), (0, 0, 0.75), P_["stainless"], verts=64, r2=0.62)
+    C(0.62, (0, 0, 0.75), (0, 0, 2.0), P_["glass"], verts=64, bw=0)
+    C(0.64, (0, 0, 2.0), (0, 0, 2.06), P_["stainless"], verts=64)
+    for z in (0.75, 1.35, 2.0):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.625, minor_radius=0.014, location=(0, 0, z), major_segments=64)
+        t = bpy.context.object
+        lib.finish(t, 0, mats=[P_["stainless"]])
+        G["frame"].append(t)
+    label("MIX TANK", (0, -0.645, 1.9), 0.08, P_["dark"])
+    # level switches on the side (B1 low, B2 middle, B3 high)
+    for z, tag in ((0.85, "B1"), (1.4, "B2"), (1.85, "B3")):
+        C(0.022, (0.62, -0.2, z), (0.74, -0.24, z), P_["steel"], verts=16)
+        BX(0.74, 0.82, -0.3, -0.18, z - 0.05, z + 0.05, P_["dark"])
+        lamp(tag, (0.78, -0.31, z), (0.1, 1.0, 0.3), r=0.016, base=False)
+        label(tag, (0.92, -0.31, z - 0.02), 0.05, P_["white"])
+    # agitator motor on top, shaft and two blades (turn about Z)
+    BX(-0.15, 0.15, -0.15, 0.15, 2.06, 2.14, P_["dark"])
+    C(0.12, (0, 0, 2.14), (0, 0, 2.5), P_["blue"], verts=40)
+    C(0.13, (0, 0, 2.5), (0, 0, 2.56), P_["dark"], verts=40)
+    label("M1", (0, -0.125, 2.35), 0.06, P_["white"])
+    lamp("M1", (0.17, -0.1, 2.3), (0.1, 1.0, 0.3), r=0.016, base=False)
+    g = "blade"
+    C(0.02, (0, 0, 2.06), (0, 0, 0.9), P_["chrome"], g, verts=16)
+    for z in (1.0, 1.5):
+        for k in (0, 1):
+            a = k * math.pi
+            BX(-0.01, 0.01, -0.01, 0.01, 0, 0.01, P_["chrome"], g, bw=0)  # placeholder keeps the group
+            p0 = Vector((0.03 * math.cos(a), 0.03 * math.sin(a), z))
+            p1 = Vector((0.38 * math.cos(a), 0.38 * math.sin(a), z))
+            C(0.012, p0, p1, P_["chrome"], g, verts=10, bw=0)
+            mid = (p0 + p1) / 2
+            B(tuple(mid + Vector((0, 0, 0))), (0.3 if k == 0 else 0.3, 0.02, 0.09), P_["stainless"], g, bw=0.002)
+    # inlet pipes and valves (A blue, B yellow), the streams are layers
+    for x, tag, col, stream in ((-0.35, "Y1", P_["blue"], "stream_a"), (0.25, "Y2", P_["yellow"], "stream_b")):
+        C(0.035, (x, 0.0, 2.06), (x, 0.0, 2.75), P_["steel"], verts=16)
+        C(0.035, (x, 0.0, 2.75), (x - 0.6 if x < 0 else x + 0.9, 0.0, 2.75), P_["steel"], verts=16)
+        BX(x - 0.07, x + 0.07, -0.07, 0.07, 2.32, 2.46, col)
+        BX(x - 0.05, x + 0.05, -0.12, -0.07, 2.36, 2.42, P_["dark"])
+        lamp(tag, (x, -0.13, 2.39), (1.0, 0.75, 0.05), r=0.013, base=False)
+        label(tag, (x, -0.14, 2.52), 0.05, P_["white"])
+        C(0.025, (x, 0.0, 2.0), (x, 0.0, 0.8), P_["water"] if tag == "Y1" else P_["yellow"], stream, verts=12, bw=0)
+    # drain valve Y3 at the bottom and the outlet
+    C(0.03, (0, 0, 0.6), (0, 0, 0.4), P_["steel"], verts=16)
+    BX(-0.07, 0.07, -0.07, 0.07, 0.3, 0.42, P_["red"])
+    BX(-0.05, 0.05, -0.12, -0.07, 0.33, 0.39, P_["dark"])
+    lamp("Y3", (0, -0.13, 0.36), (1.0, 0.75, 0.05), r=0.013, base=False)
+    label("Y3", (0.12, -0.13, 0.33), 0.05, P_["white"])
+    C(0.03, (0.0, 0.0, 0.3), (0.0, 0.0, 0.2), P_["steel"], verts=16)
+    C(0.03, (0.0, 0.0, 0.2), (1.2, 0.0, 0.2), P_["steel"], verts=16)
+    C(0.022, (0.0, 0.0, 0.2), (0.0, 0.0, 0.02), P_["green"], "stream_out", verts=12, bw=0)
+    BX(1.0, 1.4, -0.25, 0.25, 0.0, 0.3, P_["blue"])
+    label("OUT", (1.2, -0.255, 0.15), 0.06, P_["white"])
+    # the liquid (full), three colours
+    for g, m in (("liq_a", P_["water"]), ("liq_ab", lib.mat("liq_ab", (0.55, 0.45, 0.1), rough=0.1, alpha=0.8)), ("liq_mix", lib.mat("liq_mix", (0.1, 0.6, 0.2), rough=0.1, alpha=0.8))):
+        C(0.6, (0, 0, 0.76), (0, 0, 1.98), m, g, verts=64, bw=0)
+    nodes({"blade": (0, 0, 1.5), "stream_a": (0, 0, 0), "stream_b": (0, 0, 0), "stream_out": (0, 0, 0),
+           "liq_a": (0, 0, 0.76), "liq_ab": (0, 0, 0.76), "liq_mix": (0, 0, 0.76)})
+
+
+def carwash():
+    """car wash gantry: it travels on rails over a parked car (M1 forward / back), with
+    a turning brush (M2), water spray (Y1) and air blower (Y2); B1 home, B2 end limit"""
+    L = 3.4
+    plinth(-0.8, L + 0.8, -1.5, 1.5)
+    BX(-0.6, L + 0.6, -1.2, 1.2, 0.0, 0.01, P_["grey"], bw=0)
+    for y in (-1.05, 1.05):
+        BX(-0.5, L + 0.5, y - 0.04, y + 0.04, 0.0, 0.06, P_["steel"])
+    # the car
+    BX(0.6, 3.0, -0.55, 0.55, 0.22, 0.65, P_["red"], bw=0.06)
+    BX(1.2, 2.4, -0.5, 0.5, 0.65, 1.02, P_["red"], bw=0.08)
+    BX(1.25, 2.35, -0.505, 0.505, 0.7, 0.98, P_["glass"], bw=0.05)
+    for x in (1.05, 2.55):
+        for y in (-0.56, 0.56):
+            C(0.2, (x, y - 0.06, 0.2), (x, y + 0.06, 0.2), P_["rubber"], verts=32)
+    # limit switches B1 (home) and B2 (end) at the rail
+    for x, tag, d in ((-0.35, "B1", (1, 0, 0)), (L + 0.35, "B2", (-1, 0, 0))):
+        limit_switch(x, -1.18, 0.0, tag, lever_dir=d)
+        label(tag, (x, -1.22, 0.32), 0.06, P_["white"])
+    # the gantry (moves along X): two legs, cross beam, brushes, spray bar, blower
+    g = "gantry"
+    for y in (-1.05, 1.05):
+        BX(-0.15, 0.15, y - 0.1, y + 0.1, 0.06, 0.2, P_["dark"], g)
+        BX(-0.08, 0.08, y - 0.08, y + 0.08, 0.2, 1.9, P_["blue"], g, bw=0.01)
+    BX(-0.15, 0.15, -1.15, 1.15, 1.9, 2.1, P_["blue"], g, bw=0.012)
+    label("CAR WASH", (0, -1.16, 2.0), 0.08, P_["white"], g=g)
+    motor(0.0, -1.0, 0.35, axis="X", length=0.2, r=0.06, g=g)
+    label("M1", (0.12, -1.17, 0.45), 0.05, P_["white"], g=g)
+    for y in (-0.8, 0.8):
+        C(0.015, (-0.12, y, 1.85), (-0.12, y, 0.4), P_["chrome"], g, verts=10)
+    C(0.06, (0, -0.75, 1.9), (0, -0.75, 2.1), P_["blue"], g, verts=24)
+    label("M2", (0, -0.82, 2.25), 0.05, P_["white"], g=g)
+    C(0.02, (0.12, -0.95, 1.75), (0.12, 0.95, 1.75), P_["chrome"], g, verts=12)
+    lamp("Y1", (0.12, -1.06, 1.75), (1.0, 0.75, 0.05), r=0.02, base=False, g=g)
+    BX(-0.25, -0.15, -0.9, 0.9, 1.7, 1.8, P_["dark"], g)
+    lamp("Y2", (-0.2, -1.06, 1.75), (1.0, 0.75, 0.05), r=0.02, base=False, g=g)
+    # the brushes: two vertical ones and a top one, turning (layers with the gantry)
+    for k in range(6):
+        gb = "brush%d" % k
+        ang = math.radians(k * 7.5)
+        for (cx, cy, z0, z1) in ((0.0, -0.78, 0.3, 1.6), (0.0, 0.78, 0.3, 1.6)):
+            for i in range(8):
+                a = ang + i * math.pi / 4
+                C(0.04, (cx + 0.16 * math.cos(a), cy + 0.16 * math.sin(a), z0), (cx + 0.16 * math.cos(a), cy + 0.16 * math.sin(a), z1),
+                  P_["blue"] if i % 2 else P_["yellow"], gb, verts=10, bw=0)
+            C(0.05, (cx, cy, z0), (cx, cy, z1), P_["dark"], gb, verts=12, bw=0)
+    for i in range(7):
+        y = -0.6 + i * 0.2
+        C(0.015, (0.12, y, 1.74), (0.25, y, 1.1), P_["water"], "water", verts=8, bw=0, r2=0.06)
+        C(0.015, (-0.2, y, 1.7), (-0.35, y, 1.1), P_["glass"], "air", verts=8, bw=0, r2=0.07)
+    nodes({"gantry": (0, 0, 0), **{"brush%d" % k: (0, 0, 0) for k in range(6)}, "water": (0, 0, 0), "air": (0, 0, 0)})
+
+
+def silo():
+    """grain intake: feed belt M1 from the intake pit to the boot of a bucket elevator
+    M2, which lifts the grain into the silo; B1 is the silo's high-level switch; the
+    grain in the silo is a layer the lab clips to the level"""
+    plinth(-0.8, 3.6, -1.2, 1.2)
+    # intake pit and feed belt (inclined a little)
+    BX(-0.7, 0.0, -0.4, 0.4, 0.0, 0.5, P_["yellow"], bw=0.01)
+    BX(-0.65, -0.05, -0.35, 0.35, 0.5, 0.51, P_["cardboard"], bw=0)
+    L = 1.6
+    for s in (-1, 1):
+        BX(-0.1, L, s * 0.17, s * 0.2, 0.62, 0.72, P_["alu"])
+        for x in (0.1, L - 0.2):
+            BX(x - 0.02, x + 0.02, s * 0.185 - 0.02, s * 0.185 + 0.02, 0.0, 0.62, P_["alu"])
+    BX(-0.08, L - 0.02, -0.16, 0.16, 0.7, 0.71, P_["belt"], bw=0)
+    BX(-0.06, L - 0.06, -0.12, 0.12, 0.71, 0.73, P_["cardboard"], "grain_belt", bw=0)
+    motor(0.2, -0.24, 0.5, axis="Y", length=0.14, r=0.05)
+    label("M1", (0.2, -0.28, 0.35), 0.06, P_["white"])
+    lamp("M1", (0.45, -0.22, 0.8), (0.1, 1.0, 0.3), r=0.016)
+    # bucket elevator: boot, two legs, head with motor, discharge spout
+    xe = 1.85
+    BX(xe - 0.3, xe + 0.3, -0.3, 0.3, 0.0, 0.7, P_["green"], bw=0.01)
+    for y in (-0.12, 0.12):
+        BX(xe - 0.1, xe + 0.1, y - 0.08, y + 0.08, 0.7, 3.4, P_["green"], bw=0.008)
+    BX(xe - 0.32, xe + 0.32, -0.3, 0.3, 3.4, 3.85, P_["green"], bw=0.01)
+    label("ELEVATOR", (xe, -0.205, 2.2), 0.06, P_["white"], rot=(90, -90, 0))
+    motor(xe, -0.32, 3.6, axis="Y", length=0.16, r=0.06)
+    label("M2", (xe + 0.2, -0.31, 3.45), 0.06, P_["white"])
+    lamp("M2", (xe - 0.2, -0.31, 3.75), (0.1, 1.0, 0.3), r=0.016, base=False)
+    # window in the up-leg: buckets moving up (four layers, offset)
+    BX(xe - 0.07, xe + 0.07, -0.205, -0.2, 1.0, 3.2, P_["dark"], bw=0)
+    for k in range(4):
+        gb = "chain%d" % k
+        for i in range(11):
+            z = 1.05 + i * 0.2 + k * 0.05
+            BX(xe - 0.06, xe + 0.06, -0.212, -0.205, z, z + 0.06, P_["orange"], gb, bw=0)
+    # spout to the silo
+    C(0.06, (xe + 0.3, 0, 3.6), (2.65, 0, 3.15), P_["steel"], verts=20)
+    # the silo
+    xs = 2.9
+    for a in range(4):
+        r = math.radians(45 + a * 90)
+        C(0.04, (xs + 0.5 * math.cos(r), 0.5 * math.sin(r), 0.0), (xs + 0.5 * math.cos(r), 0.5 * math.sin(r), 1.0), P_["steel"], verts=12)
+    C(0.15, (xs, 0, 0.6), (xs, 0, 1.0), P_["stainless"], verts=48, r2=0.62)
+    C(0.62, (xs, 0, 1.0), (xs, 0, 3.0), P_["glass"], verts=64, bw=0)
+    for z in (1.0, 1.5, 2.0, 2.5, 3.0):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.625, minor_radius=0.012, location=(xs, 0, z), major_segments=64)
+        t = bpy.context.object
+        lib.finish(t, 0, mats=[P_["stainless"]])
+        G["frame"].append(t)
+    C(0.64, (xs, 0, 3.0), (xs, 0, 3.25), P_["stainless"], verts=64, r2=0.1)
+    label("SILO", (xs, -0.63, 2.7), 0.1, P_["dark"])
+    BX(xs + 0.5, xs + 0.62, -0.32, -0.2, 2.75, 2.87, P_["dark"])
+    lamp("B1", (xs + 0.56, -0.33, 2.81), (1.0, 0.3, 0.05), r=0.016, base=False)
+    label("B1", (xs + 0.7, -0.33, 2.79), 0.05, P_["white"])
+    C(0.05, (xs, 0, 0.6), (xs, 0, 0.35), P_["steel"], verts=16)
+    C(0.62, (xs, 0, 1.0), (xs, 0, 2.98), P_["cardboard"], "grain", verts=64, bw=0)
+    nodes({"grain_belt": (0, 0, 0), **{"chain%d" % k: (0, 0, 0) for k in range(4)}, "grain": (xs, 0, 1.0)})
+
+
+def cut():
+    """cut-to-length line: a coil on a reel, feed rollers M1 pull the strip to the end
+    stop (photo eye B1), the shear Y1 cuts (reed B2 down, B3 up); the pieces stack in
+    the bin"""
+    plinth(-1.2, 3.0, -1.0, 1.0)
+    # reel stand and the coil (turns about Y)
+    for y in (-0.25, 0.25):
+        BX(-0.85, -0.75, y - 0.03, y + 0.03, 0.0, 0.95, P_["blue"])
+    C(0.04, (-0.8, -0.3, 0.9), (-0.8, 0.3, 0.9), P_["steel"], verts=16)
+    for k in range(6):
+        g = "reel%d" % k
+        C(0.38, (-0.8, -0.16, 0.9), (-0.8, 0.16, 0.9), P_["steel"], g, verts=64)
+        for i in range(3):
+            a = math.radians(k * 20 + i * 120)
+            C(0.03, (-0.8 + 0.25 * math.cos(a), -0.17, 0.9 + 0.25 * math.sin(a)), (-0.8 + 0.25 * math.cos(a), -0.165, 0.9 + 0.25 * math.sin(a)), P_["dark"], g, verts=16, bw=0)
+    # table, feed rollers with motor
+    BX(-0.3, 2.3, -0.3, 0.3, 0.0, 0.85, P_["grey"], bw=0.012)
+    BX(-0.32, 2.32, -0.32, 0.32, 0.85, 0.9, P_["steel"])
+    for z in (0.94, 1.05):
+        C(0.05, (0.0, -0.22, z), (0.0, 0.22, z), P_["rubber"], verts=32)
+    BX(-0.08, 0.08, -0.32, -0.24, 0.88, 1.12, P_["blue"])
+    motor(0.0, -0.55, 1.0, axis="Y", length=0.18, r=0.06)
+    label("M1", (0.0, -0.62, 1.2), 0.06, P_["white"])
+    lamp("M1", (0.15, -0.33, 1.15), (0.1, 1.0, 0.3), r=0.015, base=False)
+    # the strip from the coil through the rollers (fixed part) and the fed length (layer)
+    BX(-0.8, 0.05, -0.15, 0.15, 0.995, 1.0, P_["steel"], bw=0)
+    BX(0.05, 1.6, -0.15, 0.15, 0.995, 1.0, P_["steel"], "strip", bw=0)
+    # shear: frame, knife (moves down), cylinder Y1, reeds B2 / B3
+    xs = 0.45
+    for y in (-0.3, 0.3):
+        BX(xs - 0.06, xs + 0.06, y - 0.04, y + 0.04, 0.9, 1.6, P_["yellow"])
+    BX(xs - 0.08, xs + 0.08, -0.34, 0.34, 1.6, 1.72, P_["yellow"])
+    C(0.05, (xs, 0, 1.72), (xs, 0, 1.98), P_["alu"], verts=32)
+    BX(xs + 0.08, xs + 0.2, -0.05, 0.05, 1.82, 1.9, P_["dark"])
+    BX(xs + 0.1, xs + 0.18, -0.04, 0.04, 1.9, 1.96, P_["blue"])
+    lamp("Y1", (xs + 0.14, -0.05, 1.93), (1.0, 0.75, 0.05), r=0.012, base=False)
+    label("Y1", (xs + 0.14, -0.055, 1.78), 0.04, P_["white"])
+    for z, tag in ((1.9, "B3"), (1.78, "B2")):
+        BX(xs - 0.07, xs - 0.05, -0.02, 0.02, z - 0.02, z + 0.02, P_["dark"])
+        lamp(tag, (xs - 0.075, -0.03, z), (1.0, 0.3, 0.05), r=0.008, base=False)
+        label(tag, (xs - 0.14, -0.03, z - 0.02), 0.035, P_["white"])
+    g = "knife"
+    BX(xs - 0.03, xs + 0.03, -0.28, 0.28, 1.12, 1.58, P_["steel"], g, bw=0.004)
+    BX(xs - 0.035, xs + 0.035, -0.28, 0.28, 1.08, 1.12, P_["chrome"], g, bw=0.002)
+    # end stop with B1 at the cut length
+    xe = 1.62
+    BX(xe, xe + 0.05, -0.2, 0.2, 0.9, 1.1, P_["red"])
+    BX(xe - 0.04, xe, -0.32, -0.28, 0.9, 1.15, P_["alu"])
+    photo_eye(xe - 0.02, -0.26, 1.06, "B1", facing=(0, 1, 0))
+    label("B1", (xe - 0.02, -0.33, 1.18), 0.05, P_["white"])
+    # bin for the cut pieces beside the table
+    bin_(0.7, 1.8, 0.4, 0.85, 0.35, P_["blue"], None)
+    label("PIECES", (1.25, 0.395, 0.2), 0.06, P_["white"])
+    BX(-0.575, 0.575, -0.15, 0.15, 0.0, 0.012, P_["steel"], "proto_piece", bw=0.002)
+    made = nodes({**{"reel%d" % k: (-0.8, 0, 0.9) for k in range(6)}, "strip": (0.05, 0, 1.0), "knife": (0, 0, 0), "proto_piece": (0, 0, 0)})
+    made["proto_piece"].location = (1.25, 0.625, 0.03)
+
+
+def seal():
+    """bag sealer on a conveyor: photo eye B1 sees the bag under the jaws, the jaws close
+    by cylinder Y1 (reed B2 = closed), the heater bar Y2 seals; the belt is M1"""
+    L, w = 3.4, 0.4
+    plinth(-0.4, L + 0.6, -1.0, 1.0)
+    belt_machine(L, w)
+    xj = 1.8
+    for y in (-0.32, 0.32):
+        BX(xj - 0.06, xj + 0.06, y - 0.04, y + 0.04, 0.0, 1.75, P_["stainless"])
+    BX(xj - 0.08, xj + 0.08, -0.36, 0.36, 1.75, 1.85, P_["stainless"])
+    label("SEALER", (xj, -0.365, 1.8), 0.05, P_["dark"])
+    C(0.045, (xj, 0, 1.85), (xj, 0, 2.1), P_["alu"], verts=32)
+    BX(xj + 0.08, xj + 0.2, -0.05, 0.05, 1.9, 1.98, P_["dark"])
+    BX(xj + 0.1, xj + 0.18, -0.04, 0.04, 1.98, 2.04, P_["blue"])
+    lamp("Y1", (xj + 0.14, -0.05, 2.01), (1.0, 0.75, 0.05), r=0.012, base=False)
+    label("Y1", (xj + 0.14, -0.055, 1.87), 0.04, P_["white"])
+    BX(xj - 0.07, xj - 0.05, -0.38, -0.34, 1.55, 1.6, P_["dark"])
+    lamp("B2", (xj - 0.06, -0.39, 1.575), (1.0, 0.3, 0.05), r=0.009, base=False)
+    label("B2", (xj - 0.14, -0.39, 1.56), 0.04, P_["white"])
+    # heater indicator
+    BX(xj + 0.2, xj + 0.3, -0.38, -0.33, 1.4, 1.5, P_["dark"])
+    lamp("Y2", (xj + 0.25, -0.39, 1.45), (1.0, 0.4, 0.05), r=0.012, base=False)
+    label("Y2", (xj + 0.25, -0.39, 1.55), 0.04, P_["white"])
+    # top jaw (moves down) with its heater bar
+    g = "jaw"
+    C(0.015, (xj, 0, 1.85), (xj, 0, 1.5), P_["chrome"], g, verts=12)
+    BX(xj - 0.05, xj + 0.05, -0.3, 0.3, 1.4, 1.5, P_["stainless"], g, bw=0.004)
+    BX(xj - 0.02, xj + 0.02, -0.3, 0.3, 1.38, 1.4, P_["copper"], g, bw=0)
+    BX(xj - 0.025, xj + 0.025, -0.3, 0.3, 1.375, 1.4, P_["orange"], "glow", bw=0)
+    # bottom jaw under the bag's neck
+    BX(xj - 0.05, xj + 0.05, -0.3, 0.3, 1.02, 1.06, P_["stainless"], bw=0.004)
+    BX(xj - 0.02, xj + 0.02, -0.3, 0.3, 1.06, 1.065, P_["rubber"], bw=0)
+    # B1 across the belt at the jaws
+    BX(xj - 0.22, xj - 0.18, -(w / 2 + 0.12), -(w / 2 + 0.08), 0.0, 0.92, P_["alu"])
+    photo_eye(xj - 0.2, -(w / 2 + 0.06), 0.92, "B1")
+    label("B1", (xj - 0.3, -(w / 2 + 0.1), 0.98), 0.05, P_["white"])
+    # the bag: open (neck up) and sealed (a dark seam)
+    for g, seam in (("proto_bag", False), ("proto_sealed", True)):
+        BX(-0.13, 0.13, -0.09, 0.09, 0.0, 0.18, P_["white"], g, bw=0.03)
+        BX(-0.03, 0.03, -0.11, 0.11, 0.18, 0.24, P_["white"], g, bw=0.006)
+        BX(-0.1, 0.1, -0.091, -0.089, 0.05, 0.13, P_["green"], g, bw=0)
+        if seam:
+            BX(-0.035, 0.035, -0.115, 0.115, 0.215, 0.235, P_["copper"], g, bw=0)
+    made = nodes({"jaw": (0, 0, 0), "glow": (0, 0, 0), "proto_bag": (0, 0, 0), "proto_sealed": (0, 0, 0)}, parents={"glow": "jaw"})
+    made["proto_bag"].location = (0.4, 0.0, 0.82)
+    made["proto_sealed"].location = (0.4, 0.0, 0.82)
+
+
+def comp():
+    """air compressor: receiver tank on a skid, motor M1 (star-delta) driving the pump
+    by belts behind a guard with a flywheel (turns), pressure switch B1 and gauge, and
+    the automatic condensate drain Y1 under the tank"""
+    plinth(-1.4, 1.6, -1.0, 1.0)
+    BX(-1.2, 1.4, -0.55, 0.55, 0.0, 0.12, P_["dark"])
+    for x in (-0.8, 0.9):
+        BX(x - 0.1, x + 0.1, -0.35, 0.35, 0.12, 0.3, P_["dark"])
+    C(0.45, (-1.1, 0, 0.75), (1.3, 0, 0.75), P_["red"], verts=64)
+    for x in (-1.1, 1.3):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.45, location=(x, 0, 0.75), segments=48, ring_count=24)
+        o = bpy.context.object
+        o.scale = (0.3, 1, 1)
+        lib.finish(o, 0, mats=[P_["red"]])
+        G["frame"].append(o)
+    label("AIR 500 L", (0.1, -0.455, 0.8), 0.1, P_["white"])
+    # motor and pump on top of the tank
+    BX(-0.9, 0.9, -0.35, 0.35, 1.18, 1.22, P_["dark"])
+    motor(0.55, -0.15, 1.42, axis="X", length=0.4, r=0.17)
+    label("M1", (0.75, -0.33, 1.45), 0.07, P_["white"])
+    lamp("M1", (0.75, -0.2, 1.68), (0.1, 1.0, 0.3), r=0.02)
+    BX(-0.75, -0.3, -0.25, 0.2, 1.22, 1.6, P_["grey"], bw=0.02)
+    for i in range(5):
+        BX(-0.78, -0.27, -0.27, 0.22, 1.62 + i * 0.04, 1.64 + i * 0.04, P_["grey"], bw=0.004)
+    # belt guard (open mesh) with the flywheel behind it on the near side
+    BX(-0.85, 0.85, -0.42, -0.38, 1.25, 1.85, P_["yellow"], bw=0.01)
+    BX(-0.8, 0.8, -0.425, -0.42, 1.3, 1.8, P_["dark"], bw=0)
+    spinner("fly", (-0.5, -0.45, 1.55), "Y", 0.22, 6, P_["steel"], width=0.04, thick=0.02, hub=0.05)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.22, minor_radius=0.025, location=(-0.5, -0.45, 1.55), rotation=(math.pi / 2, 0, 0), major_segments=48)
+    t = bpy.context.object
+    lib.finish(t, 0, mats=[P_["steel"]])
+    G["fly"].append(t)
+    # pressure switch B1 and gauge on the tank
+    C(0.02, (1.0, -0.2, 1.15), (1.0, -0.2, 1.4), P_["steel"], verts=12)
+    BX(0.9, 1.1, -0.3, -0.12, 1.4, 1.6, P_["grey"])
+    lamp("B1", (1.0, -0.31, 1.55), (1.0, 0.3, 0.05), r=0.015, base=False)
+    label("B1", (1.0, -0.31, 1.66), 0.05, P_["white"])
+    C(0.1, (1.25, -0.42, 1.2), (1.25, -0.46, 1.2), P_["white"], verts=40)
+    C(0.105, (1.25, -0.415, 1.2), (1.25, -0.42, 1.2), P_["chrome"], verts=40)
+    empty("gauge", (1.25, -0.47, 1.2))
+    # drain valve Y1 under the tank, its water spray is a layer
+    C(0.02, (0.1, 0, 0.3), (0.1, 0, 0.18), P_["steel"], verts=12)
+    BX(0.04, 0.16, -0.1, 0.06, 0.16, 0.26, P_["blue"])
+    lamp("Y1", (0.1, -0.11, 0.21), (1.0, 0.75, 0.05), r=0.012, base=False)
+    label("Y1", (0.24, -0.11, 0.2), 0.05, P_["white"])
+    C(0.01, (0.1, -0.1, 0.16), (0.3, -0.5, 0.0), P_["water"], "drain", verts=10, bw=0, r2=0.05)
+    nodes({"fly": (-0.5, -0.45, 1.55), "drain": (0, 0, 0)})
+
+
 MACHINES = dict(cart=cart, hoist=hoist, lift=lift, sort=sort, press=press, fill=fill, belt=belt, fan=fan, gate=gate,
-                crusher=crusher, crane=crane, oven=oven, mixer=mixer, tank2=tank2, washer=washer, hpress=hpress, line3=line3)
+                crusher=crusher, crane=crane, oven=oven, mixer=mixer, tank2=tank2, washer=washer, hpress=hpress, line3=line3,
+                sort3=sort3, pack6=pack6, drill=drill, paint=paint, mixtank=mixtank, carwash=carwash, silo=silo, cut=cut, seal=seal, comp=comp)
 
 
 def main(keys):

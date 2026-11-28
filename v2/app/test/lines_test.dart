@@ -48,8 +48,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(Sprites.load);
 
-  test('15 lines, numbered in order, levels 1–4; every ready line has its circuit and sheet', () {
-    expect(kLines.length, 15);
+  test('27 lines, numbered in order, levels 1–4; every ready line has its circuit and sheet', () {
+    expect(kLines.length, 27);
     for (var i = 0; i < kLines.length; i++) {
       expect(kLines[i].n, i + 1);
       expect(kLineLevels.containsKey(kLines[i].level), isTrue);
@@ -268,6 +268,99 @@ void main() {
     l.run(0.5);
     expect(isOn(l, 'K1') || isOn(l, 'K2') || isOn(l, 'K3'), isFalse, reason: 'released: nothing restarts by itself');
   });
+  // ---------------------------------------------------------------- lines 16–27
+  test('l_sort3: large, medium and small parts each reach their own bin', () {
+    final c = circuitById('l_sort3')!, l = wiredLine('l_sort3');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == 5) press(l, 'S0');
+    });
+    expect(_count(l, 'اتفرز غلط') + _count(l, 'فات من غير فرز'), 0);
+  });
+  test('l_pack6: six products per carton, then the carton belt moves and the counter resets', () {
+    final c = circuitById('l_pack6')!, l = wiredLine('l_pack6');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == 4) press(l, 'S0');
+    });
+    expect(_count(l, 'وقعت برة الكرتونة'), 0);
+    expect(_count(l, 'زيادة في الكرتونة'), 0);
+  });
+  test('l_drill: one press runs a full clamped drilling cycle', () {
+    final c = circuitById('l_drill')!, l = wiredLine('l_drill');
+    l.run(0.5);
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+    });
+    expect(_count(l, 'نزول من غير لف') + _count(l, 'القطعة اتحركت'), 0);
+  });
+  test('l_paint: fan first, stop under the gun, spray, move on, fan runs on', () {
+    final c = circuitById('l_paint')!, l = wiredLine('l_paint');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == 5) press(l, 'S0');
+    });
+    expect(_count(l, 'رش من غير شفط'), 0);
+  });
+  test('l_mixtank: A to the middle, B to the top, mix, drain, cycle ends', () {
+    final c = circuitById('l_mixtank')!, l = wiredLine('l_mixtank');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+    });
+    expect(_count(l, 'التانك فاض') + _count(l, 'خلطة بايظة'), 0);
+  });
+  test('l_carwash: forward with brushes and water, back with air, stops home', () {
+    final c = circuitById('l_carwash')!, l = wiredLine('l_carwash');
+    l.run(0.5);
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+    });
+    expect(l.short, isNull);
+  });
+  test('l_silo: elevator before belt, belt stops when full, elevator runs on', () {
+    final c = circuitById('l_silo')!, l = wiredLine('l_silo');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+    });
+    expect(_count(l, 'الغلة اتكومت عند الكوز'), 0);
+  });
+  test('l_cut: feeds, cuts, counts five pieces, stops, reset', () {
+    final c = circuitById('l_cut')!, l = wiredLine('l_cut');
+    l.run(0.5);
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == 5) press(l, 'S2');
+    });
+    expect(_count(l, 'قطعة قصيرة'), 0);
+  });
+  test('l_seal: stops the bag under the jaws, seals it, moves on', () {
+    final c = circuitById('l_seal')!, l = wiredLine('l_seal');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == 5) press(l, 'S0');
+    });
+    expect(_count(l, 'أكياس مفتوحة') + _count(l, 'كيس اتحرق'), 0);
+  });
+  test('l_comp: star-delta up to cut-out pressure, drains, restarts by itself', () {
+    final c = circuitById('l_comp')!, l = wiredLine('l_comp');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+    });
+    expect(l.short, isNull);
+  });
+  test('l_jam: the belt waits for the worker; without him the alarm sounds', () {
+    final c = circuitById('l_jam')!, l = wiredLine('l_jam');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == 3 || i == 4) l.plants['W1']!.tap(0.9, 0.5);
+    });
+  });
+  test('l_cure: purge, timed cure, fan run-on', () {
+    final c = circuitById('l_cure')!, l = wiredLine('l_cure');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+    });
+  });
   test('the fan turns visibly: well under the frame-rate aliasing limit', () {
     final l = wiredLine('l_fan');
     press(l, 'S11');
@@ -295,15 +388,17 @@ void main() {
     }
   });
   test('turning parts are rendered at different angles (not six copies of one frame)', () {
-    for (final (k, n) in const [('fan', 'blades'), ('crusher', 'fly'), ('oven', 'fan'), ('mixer', 'hook')]) {
+    for (final (k, n) in const [('fan', 'blades'), ('crusher', 'fly'), ('oven', 'fan'), ('mixer', 'hook'), ('paint', 'fan'), ('mixtank', 'blade'), ('comp', 'fly'),
+      ('carwash', 'brush'), ('cut', 'reel')]) {
       final frames = {for (var i = 0; i < 6; i++) File('assets/panel/mach_${k}_$n$i.webp').readAsBytesSync().join(',')};
       expect(frames.length, 6, reason: '$k $n frames are identical');
     }
   });
   test('every line machine moves on the bench when its motors and coils are on', () {
     String look(MachineLook m) => '${m.x.toStringAsFixed(3)} ${m.y.toStringAsFixed(3)} ${m.z.toStringAsFixed(3)} ${m.angle.toStringAsFixed(1)} '
-        '${m.heat.toStringAsFixed(3)} ${m.ext.toStringAsFixed(3)} ${m.boxes} ${m.bottles} ${m.lamps}';
-    for (final k in const ['belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'fill', 'sort', 'tank2', 'washer', 'hpress', 'line3', 'press']) {
+        '${m.heat.toStringAsFixed(3)} ${m.ext.toStringAsFixed(3)} ${m.ext2.toStringAsFixed(3)} ${m.boxes} ${m.bottles} ${m.parts} ${m.parts2} ${m.lamps}';
+    for (final k in const ['belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'fill', 'sort', 'tank2', 'washer', 'hpress', 'line3', 'press',
+      'sort3', 'pack6', 'drill', 'paint', 'mixtank', 'carwash', 'silo', 'cut', 'seal', 'comp']) {
       final p = makeLabPlant(k)!;
       for (final coils in const [<String>{}, {'Y1', 'E1'}, {'Y2'}, {'Y3'}]) {
         final io = _AllOn(coils);
@@ -318,6 +413,8 @@ void main() {
     }
   });
 }
+
+int _count(Lab l, String k) => l.plants['W1']?.count[k] ?? 0;
 
 class _AllOn implements PlantIo {
   final Set<String> coils;

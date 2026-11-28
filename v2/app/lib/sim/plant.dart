@@ -321,6 +321,9 @@ class BeltPlant extends Plant {
   final boxes = <Box>[];
   double _feed = 0.4, belt = 0;
   static const endAt = 1.0;
+
+  /// the worker who takes the boxes off the end (a tap at the end sends him away / back)
+  bool worker = true;
   @override
   void step(double dt, PlantIo io) {
     final v = math.max(0.0, io.motor('M1'));
@@ -336,10 +339,10 @@ class BeltPlant extends Plant {
     for (final b in boxes) {
       b.s = math.min(math.min(endAt, front - 0.12), b.s + v * 0.12 * dt);
       front = b.s;
-      if (b.s >= endAt) b.dwell += dt;
+      if (b.s >= endAt - 0.04) b.dwell += dt;
     }
     // a worker takes a box off the roller table
-    final taken = boxes.where((b) => b.dwell > 2.0).toList();
+    final taken = worker ? boxes.where((b) => b.dwell > 2.0).toList() : const <Box>[];
     for (final b in taken) {
       boxes.remove(b);
       bump('كراتين اتنقلت');
@@ -349,6 +352,15 @@ class BeltPlant extends Plant {
 
   @override
   void tap(double x, double y) {
+    if (x > 0.7) {
+      worker = !worker;
+      if (worker) {
+        for (final b in boxes) {
+          b.dwell = math.min(b.dwell, 1.0); // he takes the waiting box a moment later
+        }
+      }
+      return;
+    }
     if (boxes.where((b) => b.s < 0.18).isEmpty) boxes.add(Box(0));
   }
 }
@@ -572,6 +584,403 @@ class Line3Plant extends Plant {
   }
 }
 
+// ----------------------------------------------------------------- production lines 16–27
+// Positions of these machines are in metres along their Blender model (v2/models/machines.py).
+
+/// a part on one of the newer lines: position x (m), size 0 small · 1 medium · 2 large
+class Part {
+  static int _ids = 0;
+  final int id = ++_ids;
+  double x;
+  final int size;
+  double done = 0; // painted / heated / sealed 0…1
+  int n = 0; // items in a carton
+  double dwell = 0;
+  Part(this.x, {this.size = 0});
+}
+
+/// size sorting: B1 (high eye) sees only large parts in front of pusher Y1, B2 (lower)
+/// sees medium and large ones in front of pusher Y2; small parts ride to the end bin (B3)
+class Sort3Plant extends Plant {
+  @override
+  String get key => 'sort3';
+  final parts = <Part>[];
+  double ext1 = 0, ext2 = 0, _feed = 0.3;
+  int _next = 0;
+  static const x0 = 0.3, p1 = 1.3, p2 = 2.4, end = 3.55, speed = 0.4;
+  static const _order = [2, 1, 0];
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && parts.where((p) => p.x < x0 + 0.5).isEmpty) {
+      parts.add(Part(x0, size: _order[_next++ % 3]));
+      _feed = 2.0;
+    }
+    for (final p in parts) {
+      p.x += v * speed * dt;
+    }
+    ext1 = (ext1 + (io.on('Y1') ? 3.0 : -2.2) * dt).clamp(0.0, 1.0).toDouble();
+    ext2 = (ext2 + (io.on('Y2') ? 3.0 : -2.2) * dt).clamp(0.0, 1.0).toDouble();
+    for (final (ext, at, want, bin) in [(ext1, p1, 2, 'كبير'), (ext2, p2, 1, 'وسط')]) {
+      if (ext < 0.55) continue;
+      final hit = parts.where((p) => (p.x - at).abs() < 0.15).toList();
+      for (final p in hit) {
+        parts.remove(p);
+        bump(p.size == want ? bin : 'اتفرز غلط');
+      }
+    }
+    final out = parts.where((p) => p.x >= end).toList();
+    for (final p in out) {
+      parts.remove(p);
+      bump(p.size == 0 ? 'صغير' : 'فات من غير فرز');
+    }
+    bool sees(double at, int minSize) => parts.any((p) => p.size >= minSize && (p.x - at).abs() < 0.08 + 0.03 * p.size);
+    put(io, 'B1', sees(p1, 2));
+    put(io, 'B2', sees(p2, 1));
+    put(io, 'B3', parts.any((p) => p.x >= end - 0.2));
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (parts.where((p) => p.x < x0 + 0.4).isEmpty) parts.add(Part(x0, size: (x * 3).floor().clamp(0, 2)));
+  }
+}
+
+/// filling and packing: belt A (M1) drops products into the carton waiting on belt B
+/// (M2) under its end; B1 sees each product drop, B2 the carton in the filling place
+class Pack6Plant extends Plant {
+  @override
+  String get key => 'pack6';
+  final items = <Part>[], cartons = <Part>[];
+  double _feed = 0.2, _drop = 0;
+  static const a0 = 0.5, aEnd = 2.4, fillAt = 2.6, b0 = 2.2, bEnd = 5.1, gap = 0.45, va = 0.35, vb = 0.3;
+  Pack6Plant() {
+    cartons.addAll([Part(fillAt), Part(fillAt - gap)]);
+  }
+  @override
+  void step(double dt, PlantIo io) {
+    final v1 = math.max(0.0, io.motor('M1')), v2 = math.max(0.0, io.motor('M2'));
+    _feed -= dt * (v1 > 0.05 ? 1 : 0);
+    if (_feed <= 0 && items.where((p) => p.x < a0 + 0.2).isEmpty) {
+      items.add(Part(a0));
+      _feed = 1.1;
+    }
+    items.sort((a, b) => b.x.compareTo(a.x));
+    for (final p in items) {
+      p.x += v1 * va * dt;
+    }
+    _drop = math.max(0, _drop - dt);
+    final fell = items.where((p) => p.x >= aEnd).toList();
+    for (final p in fell) {
+      items.remove(p);
+      _drop = 0.35;
+      final c = cartons.where((c) => (c.x - fillAt).abs() < 0.06).firstOrNull;
+      if (c == null) {
+        bump('وقعت برة الكرتونة');
+      } else {
+        c.n++;
+        if (c.n == 6) bump('كراتين اتملت');
+        if (c.n > 6) bump('زيادة في الكرتونة');
+      }
+    }
+    for (final c in cartons) {
+      c.x += v2 * vb * dt;
+    }
+    final gone = cartons.where((c) => c.x > bEnd).toList();
+    for (final c in gone) {
+      cartons.remove(c);
+      bump(c.n >= 6 ? 'كراتين اتغلفت' : 'كراتين ناقصة');
+    }
+    final last = cartons.isEmpty ? fillAt : cartons.map((c) => c.x).reduce(math.min);
+    if (last - gap >= b0 - 0.01) cartons.add(Part(last - gap));
+    put(io, 'B1', _drop > 0);
+    put(io, 'B2', cartons.any((c) => (c.x - fillAt).abs() < 0.03));
+  }
+}
+
+/// drilling station: Y1 clamps the part (B1 clamped), Y2 feeds the head down (B2 down,
+/// B3 up) with the spindle M1 turning; B4 sees the part
+class DrillPlant extends Plant {
+  @override
+  String get key => 'drill';
+  double clamp = 0, z = 0, angle = 0, _wait = 0;
+  bool part = true, drilled = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final spin = io.motor('M1').abs();
+    angle = (angle + spin * 300 * dt) % 360;
+    clamp = (clamp + (io.on('Y1') && part ? 3.0 : -3.0) * dt).clamp(0.0, 1.0).toDouble();
+    final wz = z;
+    z = (z + (io.on('Y2') ? 0.5 : -0.8) * dt).clamp(0.0, 1.0).toDouble();
+    if (part && !drilled && z >= 0.97 && wz < 0.97) {
+      if (spin < 0.5) {
+        bump('نزول من غير لف');
+      } else if (clamp < 0.95) {
+        bump('القطعة اتحركت');
+      } else {
+        drilled = true;
+        bump('قطع اتخرمت');
+      }
+    }
+    // the drilled part is taken out once the head is up and the vise open; a new one comes
+    if (part && drilled && z <= 0.03 && clamp <= 0.05 || !part) {
+      _wait += dt;
+      if (_wait > 1.5) {
+        _wait = 0;
+        if (part) {
+          part = false;
+        } else {
+          part = true;
+          drilled = false;
+        }
+      }
+    } else {
+      _wait = 0;
+    }
+    put(io, 'B1', clamp >= 0.95);
+    put(io, 'B2', z >= 0.97);
+    put(io, 'B3', z <= 0.03);
+    put(io, 'B4', part);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (!part) {
+      part = true;
+      drilled = false;
+    }
+  }
+}
+
+/// paint booth on a belt: M1 belt, M2 exhaust fan, Y1 spray gun, B1 the part at the gun
+class PaintPlant extends Plant {
+  @override
+  String get key => 'paint';
+  final parts = <Part>[];
+  double angle = 0, _feed = 0.3, _gunIdle = 0;
+  static const x0 = 0.4, gun = 1.8, end = 3.5, speed = 0.3;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1')), fan = io.motor('M2').abs();
+    angle = (angle + fan * 200 * dt) % 360;
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && parts.where((p) => p.x < x0 + 0.6).isEmpty) {
+      parts.add(Part(x0));
+      _feed = 3.0;
+    }
+    for (final p in parts) {
+      p.x += v * speed * dt;
+    }
+    final spray = io.on('Y1');
+    final at = parts.where((p) => (p.x - gun).abs() < 0.06).toList();
+    if (spray) {
+      for (final p in at) {
+        p.done = math.min(1.0, p.done + dt / 2.0);
+      }
+      _gunIdle = at.isEmpty ? _gunIdle + dt : 0;
+      if (_gunIdle > 1.5) {
+        _gunIdle = 0;
+        bump('دهان ضايع');
+      }
+      if (fan < 0.3) bump('رش من غير شفط');
+    }
+    final out = parts.where((p) => p.x >= end).toList();
+    for (final p in out) {
+      parts.remove(p);
+      bump(p.done >= 0.95 ? 'قطع اتدهنت' : 'قطع ناقصة دهان');
+    }
+    put(io, 'B1', at.isNotEmpty);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (parts.where((p) => p.x < x0 + 0.5).isEmpty) parts.add(Part(x0));
+  }
+}
+
+/// mixing tank: Y1 lets material A in, Y2 material B, M1 stirs, Y3 drains;
+/// B1 low, B2 middle, B3 high level
+class MixTankPlant extends Plant {
+  @override
+  String get key => 'mixtank';
+  double level = 0, a = 0, b = 0, mix = 0, angle = 0;
+  @override
+  void step(double dt, PlantIo io) {
+    final stir = io.motor('M1').abs();
+    angle = (angle + stir * 240 * dt) % 360;
+    final ya = io.on('Y1'), yb = io.on('Y2'), drain = io.on('Y3');
+    if (ya) a += 0.1 * dt;
+    if (yb) b += 0.1 * dt;
+    final was = level;
+    level = (level + ((ya ? 0.1 : 0) + (yb ? 0.1 : 0) - (drain ? 0.12 : 0)) * dt).clamp(0.0, 1.0).toDouble();
+    if (level >= 1 && (ya || yb) && was < 1) bump('التانك فاض');
+    if (stir > 0.5 && b > 0.05 && level > 0.3) mix = math.min(1.0, mix + dt / 4.5);
+    if (drain && level <= 0.05 && was > 0.05) {
+      bump(mix >= 0.9 ? 'خلطات' : 'خلطة بايظة');
+      level = 0;
+      a = b = mix = 0;
+    }
+    put(io, 'B1', level > 0.05);
+    put(io, 'B2', level >= 0.5);
+    put(io, 'B3', level >= 0.92);
+  }
+
+  /// what is in the tank: 0 material A · 1 A and B, not mixed · 2 mixed
+  int get phase => mix >= 0.9 ? 2 : (b > 0.02 ? 1 : 0);
+}
+
+/// car wash gantry: M1 drives it forward (+) over the car and back, M2 turns the
+/// brushes, Y1 water, Y2 air; B1 home, B2 end of the rails
+class CarWashPlant extends Plant {
+  @override
+  String get key => 'carwash';
+  double x = 0, angle = 0;
+  bool _washed = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = io.motor('M1');
+    angle = (angle + io.motor('M2').abs() * 240 * dt) % 360;
+    x = (x + v * 0.1 * dt).clamp(0.0, 1.0).toDouble();
+    if (x >= 0.98 && io.on('Y1')) _washed = true;
+    if (x <= 0.02 && _washed && v < 0) {
+      _washed = false;
+      bump('عربيات اتغسلت');
+    }
+    put(io, 'B1', x <= 0.02);
+    put(io, 'B2', x >= 0.98);
+  }
+}
+
+/// grain intake: belt M1 brings grain to the bucket elevator M2 that fills the silo;
+/// B1 silo full (on at 90 %, off again under 85 %); the factory draws from the silo
+class SiloPlant extends Plant {
+  @override
+  String get key => 'silo';
+  double level = 0.5, belt = 0, chain = 0, _ton = 0, _choke = 0;
+  bool _full = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final m1 = math.max(0.0, io.motor('M1')), m2 = io.motor('M2').abs();
+    belt += m1 * 0.3 * dt;
+    chain += m2 * 0.6 * dt;
+    final into = m1 > 0.5 && m2 > 0.5 ? 0.04 : 0.0;
+    level = (level + (into - 0.01) * dt).clamp(0.0, 1.0).toDouble();
+    _ton += into * dt;
+    if (_ton >= 0.1) {
+      _ton = 0;
+      bump('طن غلة');
+    }
+    _choke = m1 > 0.5 && m2 < 0.3 ? _choke + dt : 0;
+    if (_choke > 1.5) {
+      _choke = 0;
+      bump('الغلة اتكومت عند الكوز');
+    }
+    if (_full ? level < 0.85 : level >= 0.9) _full = !_full;
+    put(io, 'B1', _full);
+  }
+}
+
+/// cut to length: M1 feeds the strip to the end stop (B1), Y1 drives the shear down
+/// (B2 down, B3 up); each cut drops a piece in the bin
+class CutPlant extends Plant {
+  @override
+  String get key => 'cut';
+  double fed = 0, z = 0, reel = 0;
+  int pieces = 0;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    if (z < 0.1) fed = math.min(1.0, fed + v * 0.25 * dt); // the knife down holds the strip
+    reel = (reel + v * 60 * dt) % 360;
+    final wz = z;
+    z = (z + (io.on('Y1') ? 2.5 : -2.0) * dt).clamp(0.0, 1.0).toDouble();
+    if (z >= 0.97 && wz < 0.97) {
+      if (fed >= 0.95) {
+        pieces++;
+        bump('قطع اتقصت');
+      } else if (fed > 0.05) {
+        bump('قطعة قصيرة');
+      }
+      fed = 0;
+    }
+    put(io, 'B1', fed >= 1.0);
+    put(io, 'B2', z >= 0.97);
+    put(io, 'B3', z <= 0.03);
+  }
+}
+
+/// bag sealer on a belt: M1 belt, B1 bag under the jaws, Y1 closes the jaws (B2 closed),
+/// Y2 heats the sealing bar
+class SealPlant extends Plant {
+  @override
+  String get key => 'seal';
+  final bags = <Part>[];
+  double z = 0, heat = 0, _feed = 0.3;
+  static const x0 = 0.4, jaw = 1.8, end = 3.3, speed = 0.3;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && bags.where((p) => p.x < x0 + 0.6).isEmpty) {
+      bags.add(Part(x0));
+      _feed = 3.0;
+    }
+    if (z < 0.1) {
+      for (final p in bags) {
+        p.x += v * speed * dt;
+      }
+    } else if (v > 0.05) {
+      bump('السير شد الكيس والفك مقفول');
+    }
+    z = (z + (io.on('Y1') ? 2.0 : -2.0) * dt).clamp(0.0, 1.0).toDouble();
+    final hot = io.on('Y2');
+    heat = (heat + (hot ? 2.0 : -1.0) * dt).clamp(0.0, 1.0).toDouble();
+    final at = bags.where((p) => (p.x - jaw).abs() < 0.05).toList();
+    if (hot && z >= 0.97) {
+      for (final p in at) {
+        p.done += dt / 1.5;
+        if (p.done > 2.5) {
+          p.done = -99; // burnt, counted once
+          bump('كيس اتحرق');
+        }
+      }
+    }
+    final out = bags.where((p) => p.x >= end).toList();
+    for (final p in out) {
+      bags.remove(p);
+      bump(p.done >= 1 ? 'أكياس اتقفلت' : 'أكياس مفتوحة');
+    }
+    put(io, 'B1', at.isNotEmpty);
+    put(io, 'B2', z >= 0.97);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (bags.where((p) => p.x < x0 + 0.5).isEmpty) bags.add(Part(x0));
+  }
+}
+
+/// air compressor: M1 pumps the receiver up, the factory uses air; pressure switch B1
+/// trips at 80 % and resets at 60 %; Y1 drains the condensate
+class CompPlant extends Plant {
+  @override
+  String get key => 'comp';
+  double p = 0.3, angle = 0;
+  bool _trip = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final m = io.motor('M1').abs();
+    angle = (angle + m * 260 * dt) % 360;
+    p = (p + (m * 0.05 - 0.02 - (io.on('Y1') ? 0.01 : 0)) * dt).clamp(0.0, 1.0).toDouble();
+    if (_trip ? p <= 0.6 : p >= 0.8) {
+      _trip = !_trip;
+      if (_trip) bump('دورات ضغط');
+    }
+    put(io, 'B1', _trip);
+  }
+}
+
 /// a machine of lib/sim/plant.dart for the panel lab (the schematic machines and the
 /// production-line machines that only run in the lab)
 Plant? makeLabPlant(String? k) => switch (k) {
@@ -585,6 +994,16 @@ Plant? makeLabPlant(String? k) => switch (k) {
       'washer' => WasherPlant(),
       'hpress' => HPressPlant(),
       'line3' => Line3Plant(),
+      'sort3' => Sort3Plant(),
+      'pack6' => Pack6Plant(),
+      'drill' => DrillPlant(),
+      'paint' => PaintPlant(),
+      'mixtank' => MixTankPlant(),
+      'carwash' => CarWashPlant(),
+      'silo' => SiloPlant(),
+      'cut' => CutPlant(),
+      'seal' => SealPlant(),
+      'comp' => CompPlant(),
       _ => plantByKey(k)?.make(),
     };
 

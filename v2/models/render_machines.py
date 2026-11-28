@@ -50,9 +50,24 @@ LAYERS = {
     "washer": {"wash": ["wash"], "rinse": ["rinse"], "air": ["air"]},
     "hpress": {"ram": ["ram"]},
     "line3": {"box": ["proto_box"]},
+    "sort3": {"rod1": ["rod1"], "rod2": ["rod2"], "s": ["proto_s"], "m": ["proto_m"], "l": ["proto_l"]},
+    "pack6": {"item": ["proto_item"], "carton": ["proto_carton"]},
+    "drill": {"head": ["head"], "jaw": ["jaw"], "part": ["part"], "part_done": ["part_done"]},
+    "paint": {"spray": ["spray"], "part": ["proto_part"], "painted": ["proto_painted"], **{"fan%d" % i: ["fan"] for i in range(6)}},
+    "mixtank": {"stream_a": ["stream_a"], "stream_b": ["stream_b"], "stream_out": ["stream_out"], "liq_a": ["liq_a"], "liq_ab": ["liq_ab"],
+                "liq_mix": ["liq_mix"], **{"blade%d" % i: ["blade"] for i in range(6)}},   # 0°, 30° … 150° (two arms)
+    "carwash": {"gantry": ["gantry"], "water": ["water"], "air": ["air"], **{"brush%d" % i: ["brush%d" % i] for i in range(6)}},
+    "silo": {"grain_belt": ["grain_belt"], "grain": ["grain"], **{"chain%d" % i: ["chain%d" % i] for i in range(4)}},
+    "cut": {"strip": ["strip"], "knife": ["knife"], "piece": ["proto_piece"], **{"reel%d" % i: ["reel%d" % i] for i in range(6)}},
+    "seal": {"jaw": ["jaw"], "glow": ["glow"], "bag": ["proto_bag"], "sealed": ["proto_sealed"]},
+    "comp": {"drain": ["drain"], **{"fly%d" % i: ["fly"] for i in range(6)}},
 }
+# a layer's group without these children (seal: the heater glow is its own layer)
+EXCLUDE = {("seal", "jaw"): ["glow"]}
+# nodes whose world bounds the lab needs (liquid / grain levels, the fed strip)
+BOUNDS = {"mixtank": ["liq_a"], "silo": ["grain"], "cut": ["strip"]}
 # layers that are one node turned: prefix → (node, axis, degrees per frame)
-ROT = {"blades": ("blades", 1, 15), "fly": ("fly", 1, 10), "fan": ("fan", 2, 15), "hook": ("hook", 2, 30)}
+ROT = {"blades": ("blades", 1, 15), "fly": ("fly", 1, 10), "fan": ("fan", 2, 15), "hook": ("hook", 2, 30), "blade": ("blade", 2, 30)}
 # never in the still layer (moving, or drawn by the lab: ropes)
 MOVING = {
     "cart": ["cart"],
@@ -72,6 +87,16 @@ MOVING = {
     "washer": ["wash", "rinse", "air"],
     "hpress": ["ram"],
     "line3": ["proto_box"],
+    "sort3": ["rod1", "rod2"],
+    "pack6": [],
+    "drill": ["head", "jaw", "part", "part_done"],
+    "paint": ["fan", "spray"],
+    "mixtank": ["blade", "stream_a", "stream_b", "stream_out", "liq_a", "liq_ab", "liq_mix"],
+    "carwash": ["gantry", "water", "air"] + ["brush%d" % i for i in range(6)],
+    "silo": ["grain_belt", "grain"] + ["chain%d" % i for i in range(4)],
+    "cut": ["strip", "knife"] + ["reel%d" % i for i in range(6)],
+    "seal": ["jaw", "glow"],
+    "comp": ["fly", "drain"],
 }
 
 
@@ -256,6 +281,9 @@ def render_machine(kind):
         if any(n not in N for n in names):
             continue
         show_only(names)
+        for n in EXCLUDE.get((kind, layer), []):
+            for o in tree(N[n]):
+                o.hide_render = True
         if layer == "car_open":
             N["door_l"].location.x -= 0.38
             N["door_r"].location.x += 0.38
@@ -282,12 +310,16 @@ def render_machine(kind):
     for n, o in N.items():
         if n.startswith("lamp_"):
             out["lamps"][n[5:]] = px(o.matrix_world @ Vector(o.bound_box[0]).lerp(Vector(o.bound_box[6]), 0.5))
-        if n in ("cart", "hook", "rope", "rope_car", "car", "cw", "rod", "ram", "proto_metal", "proto_plastic", "proto_bottle", "proto_liquid", "stream", "drum", "sheave", "proto_box", "leaf", "blades", "bridge", "trolley", "water", "fly", "fan", "glow"):
+        if n in ("cart", "hook", "rope", "rope_car", "car", "cw", "rod", "ram", "proto_metal", "proto_plastic", "proto_bottle", "proto_liquid", "stream", "drum", "sheave", "proto_box", "leaf", "blades", "bridge", "trolley", "water", "fly", "fan", "glow") or n in MOVING[kind] or n == "gauge" or n.startswith("proto_"):
             out["points"][n] = [round(v, 4) for v in o.matrix_world.translation]
     if "water" in N:
         wlo, whi = world_bounds(tree(N["water"]))
         out["points"]["water_lo"] = [round(v, 4) for v in wlo]
         out["points"]["water_hi"] = [round(v, 4) for v in whi]
+    for n in BOUNDS.get(kind, []):
+        blo, bhi = world_bounds(tree(N[n]))
+        out["points"][n + "_lo"] = [round(v, 4) for v in blo]
+        out["points"][n + "_hi"] = [round(v, 4) for v in bhi]
     if "proto_liquid" in N:
         llo, lhi = world_bounds(tree(N["proto_liquid"]))
         out["points"]["liquid_lo"] = [round(v, 4) for v in llo]

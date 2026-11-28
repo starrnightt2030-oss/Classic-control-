@@ -127,7 +127,7 @@ const kLabCategories = [
   LabCategory('المرحلات والمؤقتات', 0xFF3D8BFF, ['relay', 'timer', 'tsd', 'counter', 'phr']),
   LabCategory('الضواغط والإشارة', 0xFFB07CFF, ['pb_green', 'pb_red', 'pb_black', 'estop', 'selector', 'lamp_green', 'lamp_red', 'lamp_amber', 'siren']),
   LabCategory('المحركات', 0xFFC9A27E, ['motor', 'motor_d', 'motor_s', 'motor1']),
-  LabCategory('الآلات والحساسات', 0xFF4FD8FF, ['mach_belt', 'mach_fan', 'mach_gate', 'mach_crusher', 'mach_crane', 'mach_oven', 'mach_mixer', 'mach_tank2', 'mach_washer', 'mach_hpress', 'mach_line3', 'mach_cart', 'mach_hoist', 'mach_lift', 'mach_tank', 'mach_sort', 'mach_press', 'mach_fill', 'limit']),
+  LabCategory('الآلات والحساسات', 0xFF4FD8FF, ['mach_belt', 'mach_fan', 'mach_gate', 'mach_crusher', 'mach_crane', 'mach_oven', 'mach_mixer', 'mach_tank2', 'mach_washer', 'mach_hpress', 'mach_line3', 'mach_sort3', 'mach_pack6', 'mach_drill', 'mach_paint', 'mach_mixtank', 'mach_carwash', 'mach_silo', 'mach_cut', 'mach_seal', 'mach_comp', 'mach_cart', 'mach_hoist', 'mach_lift', 'mach_tank', 'mach_sort', 'mach_press', 'mach_fill', 'limit']),
   LabCategory('التمديدات', 0xFFF5B83D, ['tb', 'din_rail']),
 ];
 
@@ -293,6 +293,36 @@ final Map<String, LabPartDef> kLabParts = {
         key: 'mach_line3', nameAr: 'خط 3 سيور متتالية (فوتوسل في الآخر)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
         params: {'kind': 'line3'}, mount: Mount.free),
     const LabPartDef(
+        key: 'mach_sort3', nameAr: 'سير فرز 3 مقاسات (3 حساسات وبستمين)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'sort3'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_pack6', nameAr: 'سيرين تعبئة وتغليف (عدّ المنتجات والكرتونة)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'pack6'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_drill', nameAr: 'ماكينة تخريم أوتوماتيك (ملزمة وراس بتنزل)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'drill'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_paint', nameAr: 'كابينة دهان على سير (مسدس رش ومروحة شفط)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'paint'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_mixtank', nameAr: 'تانك خلط كيماويات (3 عوامات و3 صمامات وخلاط)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'mixtank'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_carwash', nameAr: 'غسيل عربيات بجسر متحرك (فرش ومية وهوا)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'carwash'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_silo', nameAr: 'صومعة غلال بسير وكوز رافع', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'silo'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_cut', nameAr: 'خط تقطيع صاج بطول ثابت (مقص نيوماتيك)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'cut'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_seal', nameAr: 'ماكينة لحام أكياس على سير', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'seal'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_comp', nameAr: 'كومبريسور هوا ببريشر سويتش وتصريف', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'comp'}, mount: Mount.free),
+    const LabPartDef(
         key: 'limit', nameAr: 'مفتاح نهاية الشوط', category: 'المحركات والحساسات', sprite: 'limit_roller', engine: 'ls', prefix: 'B',
         terms: {'21': '11', '22': '12', '13': '23', '14': '24'}, mount: Mount.free),
     const LabPartDef(key: 'tb', nameAr: 'طرف توصيل', category: 'التمديدات', sprite: 'terminal_block', engine: 'tb', prefix: 'X', terms: {'X1_1': '1', 'X1_2': '2'}),
@@ -352,6 +382,16 @@ class MachineGeo {
         'washer' => const Size(430, 300),
         'hpress' => const Size(300, 420),
         'line3' => const Size(440, 280),
+        'sort3' => const Size(440, 300),
+        'pack6' => const Size(440, 300),
+        'drill' => const Size(320, 420),
+        'paint' => const Size(440, 320),
+        'mixtank' => const Size(320, 420),
+        'carwash' => const Size(440, 320),
+        'silo' => const Size(380, 420),
+        'cut' => const Size(440, 320),
+        'seal' => const Size(440, 320),
+        'comp' => const Size(400, 320),
         _ => const Size(300, 200),
       };
 

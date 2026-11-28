@@ -3,6 +3,7 @@
 // with the projection the renderer saved. Used on the panel lab's bench and as the
 // flat view of the schematic's machine panel.
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -43,7 +44,7 @@ class MachineSprites {
 
   static Future<MachineSprite?> load(String kind) => _loading[kind] ??= _load(kind);
 
-  static Future<void> loadAll() => Future.wait([for (final k in const ['cart', 'hoist', 'lift', 'sort', 'press', 'fill', 'belt', 'fan', 'gate', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3']) load(k)]);
+  static Future<void> loadAll() => Future.wait([for (final k in const ['cart', 'hoist', 'lift', 'sort', 'press', 'fill', 'belt', 'fan', 'gate', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack6', 'drill', 'paint', 'mixtank', 'carwash', 'silo', 'cut', 'seal', 'comp']) load(k)]);
 
   static Future<MachineSprite?> _load(String kind) async {
     try {
@@ -108,6 +109,16 @@ const kLocalPanel = <String, List<(String, String, bool)>>{
   'hpress': [('S1', 'طلمبة', true), ('S2', 'كبس', true), ('stop', 'إيقاف', false)],
   'line3': [('start', 'تشغيل', true), ('stop', 'إيقاف', false), ('S00', 'طوارئ', false)],
   'gate': [('S1', 'فتح', true), ('S2', 'قفل', true), ('stop', 'إيقاف', false)],
+  'sort3': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'pack6': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'drill': [('S1', 'دورة', true), ('stop', 'إيقاف', false)],
+  'paint': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'mixtank': [('S1', 'بدء', true), ('stop', 'إيقاف', false)],
+  'carwash': [('S1', 'غسيل', true), ('stop', 'إيقاف', false)],
+  'silo': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'cut': [('start', 'تشغيل', true), ('stop', 'إيقاف', false), ('S2', 'تصفير', true)],
+  'seal': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'comp': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
   'crane': [('S1', 'رفع', true), ('S2', 'تنزيل', true), ('S3', 'يمين', true), ('S4', 'شمال', true), ('S5', 'قدام', true), ('S6', 'ورا', true)],
 };
 
@@ -147,8 +158,25 @@ class MachineLook {
   final List<(double, double)> bottles; // fill: position, level
   final bool stream;
   final Map<String, bool> lamps;
+  final double ext2; // second pusher
+  /// parts of the newer lines: position (m along the model), kind / count, done 0…1
+  final List<(double, int, double)> parts, parts2;
   const MachineLook(
-      {this.x = 0, this.z = 0, this.door = 1, this.ext = 0, this.angle = 0, this.y = 0, this.heat = 0, this.part = 0, this.boxes = const [], this.bottles = const [], this.stream = false, this.lamps = const {}});
+      {this.x = 0,
+      this.z = 0,
+      this.door = 1,
+      this.ext = 0,
+      this.angle = 0,
+      this.y = 0,
+      this.heat = 0,
+      this.part = 0,
+      this.boxes = const [],
+      this.bottles = const [],
+      this.stream = false,
+      this.lamps = const {},
+      this.ext2 = 0,
+      this.parts = const [],
+      this.parts2 = const []});
 
   static MachineLook ofPlant(Plant p, PlantIo? io) {
     bool on(String t) => io != null && io.has(t) && io.on(t);
@@ -178,10 +206,25 @@ class MachineLook {
       WasherPlant _ => MachineLook(lamps: lamps(['B1'], v: ['Y1', 'Y2', 'Y3'])),
       HPressPlant k => MachineLook(z: k.z, lamps: lamps(['B1', 'B2'], v: ['Y1', 'Y2'])),
       Line3Plant k => MachineLook(boxes: [for (final b in k.boxes) (b.s, false)], lamps: lamps(['B1'], m: ['M1', 'M2', 'M3'])),
+      Sort3Plant k => MachineLook(
+          ext: k.ext1, ext2: k.ext2, parts: [for (final q in k.parts) (q.x, q.size, 0)], lamps: lamps(['B1', 'B2', 'B3'], v: ['Y1', 'Y2'], m: ['M1'])),
+      Pack6Plant k => MachineLook(
+          parts: [for (final q in k.items) (q.x, 0, 0)], parts2: [for (final q in k.cartons) (q.x, q.n, 0)], lamps: lamps(['B1', 'B2'], m: ['M1', 'M2'])),
+      DrillPlant k => MachineLook(z: k.z, ext: k.clamp, part: k.part ? (k.drilled ? 2 : 1) : 0, lamps: lamps(['B1', 'B2', 'B3', 'B4'], v: ['Y1', 'Y2'], m: ['M1'])),
+      PaintPlant k => MachineLook(angle: k.angle, parts: [for (final q in k.parts) (q.x, 0, q.done)], stream: on('Y1'), lamps: lamps(['B1'], v: ['Y1'], m: ['M1', 'M2'])),
+      MixTankPlant k => MachineLook(z: k.level, part: k.phase, angle: k.angle, lamps: lamps(['B1', 'B2', 'B3'], v: ['Y1', 'Y2', 'Y3'], m: ['M1'])),
+      CarWashPlant k => MachineLook(x: k.x, angle: k.angle, lamps: lamps(['B1', 'B2'], v: ['Y1', 'Y2'])),
+      SiloPlant k => MachineLook(z: k.level, y: k.chain, stream: run('M1'), lamps: lamps(['B1'], m: ['M1', 'M2'])),
+      CutPlant k => MachineLook(x: k.fed, z: k.z, angle: k.reel, part: k.pieces, lamps: lamps(['B1', 'B2', 'B3'], v: ['Y1'], m: ['M1'])),
+      SealPlant k => MachineLook(z: k.z, heat: k.heat, parts: [for (final q in k.bags) (q.x, 0, q.done)], lamps: lamps(['B1', 'B2'], v: ['Y1', 'Y2'], m: ['M1'])),
+      CompPlant k => MachineLook(z: k.p, angle: k.angle, lamps: lamps(['B1'], v: ['Y1'], m: ['M1'])),
       _ => const MachineLook(),
     };
   }
 }
+
+double _sin(double a) => math.sin(a);
+double _cos(double a) => math.cos(a);
 
 /// draws [s] fitted (contain) into the canvas
 class MachineSpritePainter extends CustomPainter {
@@ -208,6 +251,38 @@ class MachineSpritePainter extends CustomPainter {
     } else {
       c.drawImageRect(img, Offset.zero & Size(img.width.toDouble(), img.height.toDouble()), dst, _img);
     }
+  }
+
+  /// the layer clipped to a box in the world (metres): the hull of its projected corners
+  void _clipped(Canvas c, String name, Offset by, List<double> lo, List<double> hi, {double opacity = 1}) {
+    final pts = [
+      for (final x in [lo[0], hi[0]])
+        for (final y in [lo[1], hi[1]])
+          for (final z in [lo[2], hi[2]]) s.px(x, y, z)
+    ]..sort((a, b) => a.dx != b.dx ? a.dx.compareTo(b.dx) : a.dy.compareTo(b.dy));
+    double cross(Offset o, Offset a, Offset b) => (a.dx - o.dx) * (b.dy - o.dy) - (a.dy - o.dy) * (b.dx - o.dx);
+    final hull = <Offset>[];
+    for (final pass in [pts, pts.reversed.toList()]) {
+      final start = hull.length;
+      for (final p in pass) {
+        while (hull.length >= start + 2 && cross(hull[hull.length - 2], hull.last, p) <= 0) {
+          hull.removeLast();
+        }
+        hull.add(p);
+      }
+      hull.removeLast();
+    }
+    c.save();
+    c.clipPath(Path()..addPolygon(hull, true));
+    _layer(c, name, by, opacity: opacity);
+    c.restore();
+  }
+
+  /// a level (0…1) of a layer between its saved bounds n_lo / n_hi, from the bottom up
+  void _level(Canvas c, String layer, String n, double level) {
+    final lo = s.points['${n}_lo'], hi = s.points['${n}_hi'];
+    if (lo == null || hi == null || level <= 0.01) return;
+    _clipped(c, layer, Offset.zero, [lo[0] - 0.05, lo[1] - 0.05, lo[2] - 0.05], [hi[0] + 0.05, hi[1] + 0.05, lo[2] + (hi[2] - lo[2]) * level.clamp(0.0, 1.0)]);
   }
 
   void _rope(Canvas c, Offset a, Offset b, double width) {
@@ -306,6 +381,93 @@ class MachineSpritePainter extends CustomPainter {
             _layer(c, 'box', s.dpx(0.3 + pos * 1.6 - p0[0], 0, 0));
           }
         }
+      case 'sort3':
+        for (final (x, size, _) in [...l.parts]..sort((a, b) => a.$1.compareTo(b.$1))) {
+          final n = const ['s', 'm', 'l'][size];
+          final p0 = s.points['proto_$n'];
+          if (p0 != null) _layer(c, n, s.dpx(x - p0[0], 0, 0));
+        }
+        _layer(c, 'rod1', s.dpx(0, l.ext * 0.55, 0));
+        _layer(c, 'rod2', s.dpx(0, l.ext2 * 0.55, 0));
+      case 'pack6':
+        final pi = s.points['proto_item'], pc = s.points['proto_carton'];
+        if (pi != null && pc != null) {
+          for (final (x, n, _) in [...l.parts2]..sort((a, b) => a.$1.compareTo(b.$1))) {
+            _layer(c, 'carton', s.dpx(x - pc[0], 0, 0));
+            for (var i = 0; i < n && i < 6; i++) {
+              _layer(c, 'item', s.dpx(x - pi[0] + (i % 3 - 1) * 0.09, (i ~/ 3) * 0.08 - 0.04, pc[2] + 0.012 - pi[2]));
+            }
+          }
+          for (final (x, _, _) in l.parts) {
+            _layer(c, 'item', s.dpx(x - pi[0], 0, 0));
+          }
+        }
+      case 'drill':
+        if (l.part == 1) _layer(c, 'part', Offset.zero);
+        if (l.part == 2) _layer(c, 'part_done', Offset.zero);
+        _layer(c, 'jaw', s.dpx(-l.ext * 0.07, 0, 0));
+        _layer(c, 'head', s.dpx(0, 0, -l.z * 0.25));
+      case 'paint':
+        final p0 = s.points['proto_part'];
+        if (p0 != null) {
+          for (final (x, _, done) in l.parts) {
+            final by = s.dpx(x - p0[0], 0, 0);
+            _layer(c, 'part', by);
+            if (done > 0.02) _layer(c, 'painted', by, opacity: done);
+          }
+        }
+        if (l.stream) _layer(c, 'spray', Offset.zero);
+        _layer(c, 'fan${((l.angle % 90) / 15).round() % 6}', Offset.zero);
+      case 'mixtank':
+        _layer(c, 'blade${((l.angle % 180) / 30).round() % 6}', Offset.zero);
+        _level(c, const ['liq_a', 'liq_ab', 'liq_mix'][l.part.clamp(0, 2)], 'liq_a', l.z);
+        if (l.lamps['Y1'] ?? false) _layer(c, 'stream_a', Offset.zero);
+        if (l.lamps['Y2'] ?? false) _layer(c, 'stream_b', Offset.zero);
+        if (l.lamps['Y3'] ?? false) _layer(c, 'stream_out', Offset.zero);
+      case 'carwash':
+        final g = s.dpx(l.x * 3.4, 0, 0);
+        _layer(c, 'gantry', g);
+        _layer(c, 'brush${((l.angle % 45) / 7.5).round() % 6}', g);
+        if (l.lamps['Y1'] ?? false) _layer(c, 'water', g);
+        if (l.lamps['Y2'] ?? false) _layer(c, 'air', g);
+      case 'silo':
+        _level(c, 'grain', 'grain', l.z);
+        _layer(c, 'chain${((l.y % 0.2) / 0.05).floor() % 4}', Offset.zero);
+        if (l.stream) _layer(c, 'grain_belt', Offset.zero);
+      case 'cut':
+        _layer(c, 'reel${((l.angle % 120) / 20).round() % 6}', Offset.zero);
+        final lo = s.points['strip_lo'], hi = s.points['strip_hi'];
+        if (lo != null && hi != null && l.x > 0.01) {
+          _clipped(c, 'strip', Offset.zero, [lo[0], lo[1] - 0.05, lo[2] - 0.05], [lo[0] + (hi[0] - lo[0]) * l.x.clamp(0.0, 1.0), hi[1] + 0.05, hi[2] + 0.05]);
+        }
+        for (var i = 0; i < l.part && i < 5; i++) {
+          _layer(c, 'piece', s.dpx(0, 0, i * 0.014));
+        }
+        _layer(c, 'knife', s.dpx(0, 0, -l.z * 0.12));
+      case 'seal':
+        final p0 = s.points['proto_bag'];
+        if (p0 != null) {
+          for (final (x, _, done) in l.parts) {
+            _layer(c, done >= 1 ? 'sealed' : 'bag', s.dpx(x - p0[0], 0, 0));
+          }
+        }
+        final j = s.dpx(0, 0, -l.z * 0.3);
+        _layer(c, 'jaw', j);
+        if (l.heat > 0.05) _layer(c, 'glow', j, opacity: l.heat);
+      case 'comp':
+        _layer(c, 'fly${((l.angle % 60) / 10).round() % 6}', Offset.zero);
+        if (l.lamps['Y1'] ?? false) _layer(c, 'drain', Offset.zero);
+        final g = s.points['gauge'];
+        if (g != null) {
+          final th = (-135 + 270 * l.z.clamp(0.0, 1.0)) * 3.14159265 / 180;
+          final o = s.px(g[0], g[1], g[2]);
+          final tip = s.px(g[0] + 0.075 * _sin(th), g[1], g[2] + 0.075 * _cos(th));
+          c.drawLine(o, tip, Paint()
+            ..color = const Color(0xFFD02020)
+            ..strokeWidth = 4
+            ..strokeCap = StrokeCap.round);
+          c.drawCircle(o, 5, Paint()..color = const Color(0xFF202020));
+        }
       case 'press':
         if (l.part == 1) _layer(c, 'part_raw', Offset.zero);
         if (l.part == 2) _layer(c, 'part_pressed', Offset.zero);
@@ -344,7 +506,9 @@ class MachineSpritePainter extends CustomPainter {
         p = at + switch (e.key) { 'B1' => by + tx, 'B2' => by + tx + s.dpx(0, 0, l.z * 1.4), 'B3' || 'B4' => by, _ => Offset.zero };
       }
       if (s.kind == 'hpress' && e.key == 'B1') p = at;
-      final col = e.key.startsWith('Y') || e.key == 'RUN' || e.key == 'M1' ? const Color(0xFFFFB13D) : const Color(0xFF3DFF8A);
+      if (s.kind == 'carwash' && e.key.startsWith('Y')) p = at + s.dpx(l.x * 3.4, 0, 0);
+      if (s.kind == 'drill' && e.key == 'M1') p = at + s.dpx(0, 0, -l.z * 0.25);
+      final col = e.key.startsWith('Y') || e.key == 'RUN' || e.key.startsWith('M') ? const Color(0xFFFFB13D) : const Color(0xFF3DFF8A);
       c.drawCircle(p, 22, Paint()
         ..color = col.withValues(alpha: 0.45)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14));

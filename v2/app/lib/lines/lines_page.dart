@@ -10,7 +10,7 @@ import '../ui/widgets.dart';
 import 'lines.dart';
 
 /// machines with a Blender sprite in assets/panel (mach_<kind>_base.webp)
-const _sprites = {'belt', 'fan', 'gate', 'press', 'fill', 'sort', 'lift', 'hoist', 'cart', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3'};
+const _sprites = {'belt', 'fan', 'gate', 'press', 'fill', 'sort', 'lift', 'hoist', 'cart', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack6', 'drill', 'paint', 'mixtank', 'carwash', 'silo', 'cut', 'seal', 'comp'};
 
 String? lineImage(ProdLine l) {
   final k = l.machine.substring(5);

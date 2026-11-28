@@ -2097,6 +2097,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
               Text('الزمن: ${((p.p['T'] ?? p.d.params['T']) as num).toStringAsFixed(0)} ثانية', style: const TextStyle(color: CC.text2)),
               Slider(min: 1, max: 30, divisions: 29, value: ((p.p['T'] ?? p.d.params['T']) as num).toDouble(), onChanged: (v) => upd('T', v)),
             ],
+            if (e == 'cnt') ...[
+              Text('العدد المضبوط (PRESET): ${((p.p['N'] ?? 6) as num).toInt()} قطع', style: const TextStyle(color: CC.text2)),
+              Slider(min: 1, max: 20, divisions: 19, value: ((p.p['N'] ?? 6) as num).toDouble(), onChanged: (v) => upd('N', v.round())),
+            ],
             if (e == 'ol' || e == 'mpcb') ...[
               Text('ضبط التيار: ${((p.p['set'] ?? 8.5) as num).toStringAsFixed(1)} أمبير', style: const TextStyle(color: CC.text2)),
               Slider(min: 4, max: 14, divisions: 40, value: ((p.p['set'] ?? 8.5) as num).toDouble(), onChanged: (v) => upd('set', v)),
@@ -2610,6 +2614,25 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         ));
     } else {
       children.add(Positioned.fill(child: Image.asset(p.d.info?.asset ?? '', fit: BoxFit.fill, filterQuality: FilterQuality.medium)));
+    }
+    if (p.d.engine == 'timer') {
+      // the function sticker on the front: the coil symbol of its mode (X = on-delay,
+      // black = off-delay), as in the schematic
+      children.add(Positioned(
+          left: sz.width * 0.08 * kPx,
+          right: sz.width * 0.08 * kPx,
+          top: sz.height * 0.60 * kPx,
+          height: sz.height * 0.13 * kPx,
+          child: CustomPaint(painter: TimerModePainter(p.p['mode'] == 'off'))));
+    }
+    if (p.d.engine == 'cnt') {
+      // the counter's LCD: the count and the preset
+      children.add(Positioned(
+          left: sz.width * 0.125 * kPx,
+          right: sz.width * 0.12 * kPx,
+          top: sz.height * 0.328 * kPx,
+          height: sz.height * 0.125 * kPx,
+          child: CustomPaint(painter: CounterLcdPainter(c?.s.cnt ?? 0, ((p.p['N'] as num?) ?? 6).toInt(), c?.s.sw ?? false))));
     }
     if (c != null) children.addAll(_liveOverlay(p, c));
     if (p.p['burnt'] == true) children.addAll(_burntOverlay(p));

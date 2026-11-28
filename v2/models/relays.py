@@ -209,6 +209,26 @@ def build_din_timer(M, star_delta=False):
     B(-3, 3, 32, 36, 45, 48, lib.mat("r_teal2", (0.0, 0.45, 0.5), rough=0.4), "case", bw=0.4)
 
 
+def build_din_counter(M):
+    """preset counter on the rail (2 modules): count coil A1-A2, reset R1-R2, output
+    changeover 11-12 / 11-14; an LCD with the count and the preset, reset and +/- keys"""
+    C = M_(M)
+    W, body, ink = din.housing(M, "case", n=2, top=("A1", "R1", "11"), bot=("A2", "R2", "12", "14"), front_y=-28)
+    # LCD window: dark glass, segments in grey-green
+    B(-14.5, 14.5, -28.6, -27.9, 4, 17, C["black"], "case", bw=0.4)
+    lcd = lib.mat("r_lcd", (0.55, 0.62, 0.48), rough=0.3)
+    B(-13, 13, -28.75, -28.5, 5.5, 15.5, lcd, "case", bw=0.2)
+    T("0 0 0 4", 0, -28.8, 11.6, 3.6, C["dink"], "case")
+    T("PRESET   6", 0, -28.8, 6.8, 1.6, C["dink"], "case")
+    # keys: red reset, two grey preset keys
+    for x, col, lab in ((-9, C["red"], "RST"), (0, C["white"], "-"), (9, C["white"], "+")):
+        B(x - 3, x + 3, -29.2, -28, -6, -1, col, "case", bw=0.6)
+        T(lab, x, -28.06, -8.6, 1.5, C["dink"], "case")
+    T(lib.BRAND, 0, -28.06, 19.5, 1.5, lib.mat("r_brand", (0.0, 0.35, 0.45), rough=0.5), "case")
+    T("COUNTER  H7", 0, -28.06, -16.5, 1.6, C["dink"], "case")
+    B(-3, 3, 32, 36, 45, 48, lib.mat("r_teal2", (0.0, 0.45, 0.5), rough=0.4), "case", bw=0.4)
+
+
 class V:
     def __init__(self, parts, fn, **kw):
         self.PARTS, self.fn, self.kw = parts, fn, kw
@@ -229,6 +249,7 @@ VARIANTS = {
     "timer_st3p":     (V(ST3P_PARTS, build_st3p), True, (0, 0, 0.012), 0.26),
     "timer_din":      (V(SIMPLE, build_din_timer), False, (0, -0.006, 0), 0.24),
     "timer_star_delta": (V(SIMPLE, build_din_timer, star_delta=True), False, (0, -0.006, 0), 0.24),
+    "counter_din":    (V(SIMPLE, build_din_counter), False, (0, -0.006, 0), 0.26),
 }
 
 if __name__ == "__main__":

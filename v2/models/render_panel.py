@@ -30,7 +30,7 @@ PARTS = {
     "terminal_strip": "-Y", "mcb_1p": "-Y", "mcb_2p": "-Y", "mcb_3p": "-Y", "mcb_4p": "-Y",
     "mpcb": "-Y", "rccb": "-Y", "fuse_holder": "-Y", "main_isolator": "-Y",
     "contactor": "-Y", "aux_block": "-Y", "pneumatic_timer": "-Y", "overload": "-Y",
-    "relay_my4": "-Y", "timer_din": "-Y", "timer_star_delta": "-Y", "phase_relay": "-Y",
+    "relay_my4": "-Y", "timer_din": "-Y", "timer_star_delta": "-Y", "counter_din": "-Y", "phase_relay": "-Y",
     "pb_green_metal": "-Y", "pb_red_plastic": "-Y", "pb_double": "-Y", "estop": "-Y", "selector": "-Y",
     "lamp_green": "-Y", "lamp_red": "-Y", "lamp_amber": "-Y",
     "limit_roller": "-Y", "power_supply_24v": "-Y", "control_transformer": "-Y",

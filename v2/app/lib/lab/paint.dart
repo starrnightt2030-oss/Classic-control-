@@ -1203,3 +1203,73 @@ class _Idle implements PlantIo {
   @override
   bool has(String tag) => true;
 }
+
+
+/// the function sticker on a timer's front: the coil symbol of its mode (IEC 60617:
+/// an X in the box = on-delay, the box filled black = off-delay) and the mode's name
+class TimerModePainter extends CustomPainter {
+  final bool off;
+  TimerModePainter(this.off);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final r = RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(s.height * 0.12));
+    c.drawRRect(r, Paint()..color = const Color(0xFFF7F7F2));
+    final pen = Paint()
+      ..color = const Color(0xFF15181B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s.height * 0.07;
+    // coil: a rectangle with the delay box on its left
+    final h = s.height * 0.62, top = (s.height - h) / 2;
+    final coil = Rect.fromLTWH(s.width * 0.07, top, s.width * 0.42, h);
+    final sub = Rect.fromLTWH(coil.left, coil.top, coil.width * 0.3, coil.height);
+    if (off) {
+      c.drawRect(sub, Paint()..color = const Color(0xFF15181B));
+    } else {
+      c.drawLine(sub.topLeft, sub.bottomRight, pen);
+      c.drawLine(sub.bottomLeft, sub.topRight, pen);
+    }
+    c.drawRect(coil, pen);
+    c.drawRect(sub, pen);
+    final tp = TextPainter(
+        text: TextSpan(text: off ? 'OFF\nDELAY' : 'ON\nDELAY', style: TextStyle(fontSize: s.height * 0.3, fontWeight: FontWeight.w800, color: const Color(0xFF15181B), height: 1.05)),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center)
+      ..layout(maxWidth: s.width * 0.46);
+    tp.paint(c, Offset(s.width * 0.52 + (s.width * 0.46 - tp.width) / 2, (s.height - tp.height) / 2));
+  }
+
+  @override
+  bool shouldRepaint(covariant TimerModePainter old) => old.off != off;
+}
+
+
+/// the preset counter's LCD: the count in big digits, the preset under it; the
+/// digits turn dark red when the count has reached the preset (output changed over)
+class CounterLcdPainter extends CustomPainter {
+  final int count, preset;
+  final bool done;
+  CounterLcdPainter(this.count, this.preset, this.done);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final r = RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(s.height * 0.06));
+    c.drawRRect(r, Paint()..color = const Color(0xFF3A3F45));
+    final lcd = r.deflate(s.height * 0.08);
+    c.drawRRect(lcd, Paint()..color = done ? const Color(0xFFC9D98F) : const Color(0xFFB9C4A6));
+    final ink = done ? const Color(0xFF7A1010) : const Color(0xFF1C2A1C);
+    void text(String t, double size, double y, {FontWeight w = FontWeight.w700}) {
+      final tp = TextPainter(
+          text: TextSpan(text: t, style: TextStyle(fontSize: size, fontWeight: w, color: ink, fontFamily: 'JetBrainsMono', height: 1)),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      tp.paint(c, Offset((s.width - tp.width) / 2, y));
+    }
+
+    text(count.clamp(0, 9999).toString().padLeft(4, '0'), s.height * 0.42, s.height * 0.16);
+    text('PRESET  $preset', s.height * 0.15, s.height * 0.66, w: FontWeight.w600);
+  }
+
+  @override
+  bool shouldRepaint(covariant CounterLcdPainter old) => old.count != count || old.preset != preset || old.done != done;
+}

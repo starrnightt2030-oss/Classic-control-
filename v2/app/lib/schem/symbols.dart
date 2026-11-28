@@ -362,10 +362,12 @@ void paintSymbol(Canvas c, SymDef d,
       ..strokeCap = StrokeCap.round) : pen;
     l(x, bot, end.dx, end.dy, bp);
     if (delay) {
-      // on-delay "parachute" on the blade
+      // the delay "parachute" on the blade: it brakes the blade on the move that is
+      // delayed, so the arc opens the other way on an off-delay contact
       final m = Offset((x + end.dx) / 2, (bot + end.dy) / 2);
       l(m.dx, m.dy, m.dx - 0.75, m.dy);
-      c.drawArc(Rect.fromCircle(center: Offset((m.dx - 0.95) * g, m.dy * g), radius: 0.28 * g), -math.pi / 2, math.pi, false, pen);
+      final off = p['mode'] == 'off';
+      c.drawArc(Rect.fromCircle(center: Offset((m.dx - (off ? 0.75 : 0.95)) * g, m.dy * g), radius: 0.28 * g), off ? math.pi / 2 : -math.pi / 2, math.pi, false, pen);
     }
   }
 
@@ -775,13 +777,13 @@ void paintSymbol(Canvas c, SymDef d,
       if (d.key == 'coil_kt') {
         final sub = Rect.fromLTRB(0.7 * g, 1.25 * g, 1.35 * g, 2.75 * g);
         c.drawRect(sub, pen);
+        // IEC 60617 S00311 / S00312: an X in the box = on-delay (slow to operate),
+        // the box filled black = off-delay (slow to release)
         if ((p['mode'] ?? 'on') == 'on') {
-          c.drawRect(sub.deflate(3), Paint()..color = ink);
+          c.drawLine(sub.topLeft, sub.bottomRight, pen);
+          c.drawLine(sub.bottomLeft, sub.topRight, pen);
         } else {
-          for (var y = sub.top + 3; y < sub.bottom; y += 5) {
-            c.drawLine(Offset(sub.left + 2, y), Offset(sub.right - 2, y + 3), pen..strokeWidth = 1);
-          }
-          pen.strokeWidth = 2;
+          c.drawRect(sub, Paint()..color = ink);
         }
       }
       tagText(y: 2, x: 0.5);

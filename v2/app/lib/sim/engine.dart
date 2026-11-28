@@ -115,6 +115,16 @@ final Map<String, CompType> kTypes = {
       key: 'timer', nameAr: 'مؤقت', w: 78, h: 150, coil: const ['A1', 'A2'], rated: (_) => 230, wide: true,
       terms: (_) => _t(const [Term('A1', 18, 12, 't'), Term('15', 58, 12, 't'), Term('A2', 14, 138, 'b'), Term('16', 39, 138, 'b'), Term('18', 64, 138, 'b')]),
       links: (c) => c.s.sw ? [['15', '18']] : [['15', '16']]),
+  // preset counter (electromechanical / electronic, 230 V): every pull-in of the count
+  // coil A1-A2 adds one; when the count reaches the preset p['N'] the output changes
+  // over (11-12 opens, 11-14 closes) and stays until the reset coil R1-R2 is energised.
+  'cnt': CompType(
+      key: 'cnt', nameAr: 'عدّاد', w: 78, h: 150, coil: const ['A1', 'A2'], rated: (_) => 230, wide: true,
+      terms: (_) => _t(const [
+            Term('A1', 14, 12, 't'), Term('R1', 39, 12, 't'), Term('11', 64, 12, 't'),
+            Term('A2', 14, 138, 'b'), Term('R2', 30, 138, 'b'), Term('12', 48, 138, 'b'), Term('14', 66, 138, 'b'),
+          ]),
+      links: (c) => c.s.sw ? [['11', '14']] : [['11', '12']]),
   'pb_no': CompType(
       key: 'pb_no', nameAr: 'ضاغط تشغيل NO', w: 76, h: 124, station: true,
       terms: (_) => _t(const [Term('13', 38, 12, 't'), Term('14', 38, 112, 'b')]),
@@ -244,6 +254,8 @@ class CompState {
   // timer
   bool sw = false;
   double el = 0;
+  // counter: pulses counted
+  int cnt = 0;
   // overload
   double heat = 0, current = 0;
   // stations
@@ -293,6 +305,8 @@ class Comp {
       case 'timer':
         this.p['mode'] ??= 'on';
         this.p['T'] ??= 3.0;
+      case 'cnt':
+        this.p['N'] ??= 6;
       case 'ol':
         this.p['set'] ??= 8.5;
       case 'motor':
@@ -692,6 +706,8 @@ class Lab {
           active = false;
         } else if (host.type == 'timer') {
           active = kind.startsWith('T') ? host.s.sw : host.s.on;
+        } else if (host.type == 'cnt') {
+          active = host.s.sw; // the counter's output contact
         } else if (host.type == 'ol') {
           active = host.s.trip;
         } else if (host.type == 'ls' || host.type == 'prox') {
@@ -742,9 +758,35 @@ class Lab {
           }
         }
       }
+      // counters: the reset coil clears the count; the output follows count >= preset
+      for (final c in comps.where((c) => c.type == 'cnt')) {
+        final r = !c.s.dead && n.vAcross('${c.id}.R1', '${c.id}.R2') > 150;
+        if (r && c.s.cnt != 0) {
+          c.s.cnt = 0;
+          emit(SimEvent('cnt', c.id, {'n': 0}));
+        }
+        final out = c.s.cnt >= (c.p['N'] as num).toInt();
+        if (out != c.s.sw) {
+          c.s.sw = out;
+          changed = true;
+          emit(SimEvent('tsw', c.id));
+        }
+      }
       for (final c in comps) {
         final nv = want[c.id];
         if (nv == null) continue;
+        if (c.type == 'cnt') {
+          if (nv != c.s.on) {
+            c.s.on = nv;
+            changed = true;
+            // a pulse counts on pull-in (not while the reset coil holds it at zero)
+            if (nv && n.vAcross('${c.id}.R1', '${c.id}.R2') <= 150) {
+              c.s.cnt++;
+              emit(SimEvent('cnt', c.id, {'n': c.s.cnt}));
+            }
+          }
+          continue;
+        }
         if (c.type == 'timer') {
           if (nv != c.s.on) {
             c.s.on = nv;

@@ -34,7 +34,7 @@ E lsNo(String t) => E('ls_no', t);
 E lsNc(String t) => E('ls_nc', t);
 E coil(String t, [double v = 220]) => E('coil_kc', t, {'coilV': v});
 E relay(String t) => E('coil_ka', t);
-E timer(String t, String mode, double s) => E('coil_kt', t, {'mode': mode, 'T': s});
+E timer(String t, String mode, double s) => E(mode == 'off' ? 'coil_kto' : 'coil_kt', t, {'mode': mode, 'T': s});
 E lamp(String t, String col) => E('lamp', t, {'col': col});
 E prox(String t) => E('prox_ind', t);
 E photo(String t) => E('photo', t);

@@ -11,8 +11,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../lab/lab_page.dart';
 import '../lab/projects.dart';
 import '../services/audio_service.dart';
+import '../sim/circuits.dart';
 import '../sim/engine.dart';
 import '../sim/measure.dart';
 import '../lab/machine_sprites.dart';
@@ -45,7 +47,10 @@ class SchemPage extends StatefulWidget {
 
   /// open this machine next to the drawing (a key of kPlants)
   final String? plant;
-  const SchemPage({super.key, this.deliver, this.demo = 0, this.initial, this.plant});
+
+  /// the ready-made circuit this drawing is (opens the same circuit on the panel lab)
+  final String? readyId;
+  const SchemPage({super.key, this.deliver, this.demo = 0, this.initial, this.plant, this.readyId});
   @override
   State<SchemPage> createState() => _SchemPageState();
 }
@@ -1757,6 +1762,12 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
     );
   }
 
+  /// the same circuit on the real panel: devices mounted and wired, ready to run
+  void _openInLab() {
+    if (running) _simulate();
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabPage(exercise: widget.readyId, wired: true)));
+  }
+
   Future<void> _exportPdf() async {
     _toast('جارٍ تجهيز ملف PDF…');
     try {
@@ -2012,6 +2023,8 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
                 if (!diagnosing && (selS != null)) _tool(Icons.flip_rounded, 'قلب (F)', () => _turn(mirror: true)),
                 if (!diagnosing) _penTool(),
                 if (!diagnosing && (selS != null || selWire != null)) _tool(Icons.delete_outline_rounded, 'حذف', _delete, danger: true),
+                if (widget.readyId != null && circuitById(widget.readyId!) != null)
+                  _tool(Icons.view_in_ar_rounded, 'افتحها في معمل اللوحة', _openInLab),
                 _tool(Icons.picture_as_pdf_outlined, 'PDF', _exportPdf),
                 _tool(Icons.more_horiz_rounded, 'المزيد', _more),
               ]),

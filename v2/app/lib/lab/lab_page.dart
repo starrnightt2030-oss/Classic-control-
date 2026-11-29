@@ -41,7 +41,11 @@ class LabPage extends StatefulWidget {
 
   /// open one of the classic circuits as a wiring exercise (devices mounted, schematic beside)
   final String? exercise;
-  const LabPage({super.key, this.demo = 0, this.exercise});
+
+  /// open the exercise already wired with its solution (from a ready-made schematic):
+  /// run it and watch it, then «بدء من جديد» takes the wires off for the student
+  final bool wired;
+  const LabPage({super.key, this.demo = 0, this.exercise, this.wired = false});
   @override
   State<LabPage> createState() => _LabPageState();
 }
@@ -54,6 +58,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
 
   // exercise mode
   LabExercise? ex;
+  bool _demoWired = false;
   bool schemOpen = false;
   final Set<int> tasksDone = {};
 
@@ -158,7 +163,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final exId = widget.exercise;
     final c = exId == null ? null : circuitById(exId);
     if (c != null) ex = buildExercise(c);
-    final s = widget.demo > 0 ? null : prefs.getString(_storeKey);
+    final s = widget.demo > 0 || widget.wired ? null : prefs.getString(_storeKey);
     LabDoc d;
     try {
       d = ex != null ? (s == null ? ex!.doc : LabDoc.fromJsonString(s)) : switch (widget.demo) {
@@ -187,6 +192,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       }
       if (widget.demo == 2) setState(() => libOpen = true);
       if (ex != null) setState(() => schemOpen = true);
+      if (ex != null && widget.wired) {
+        _demoWired = true;
+        _addSolution();
+        tidyWires(doc);
+        setState(() {});
+        _toast('الدائرة موصّلة كاملة كما في المخطط: شغّل التغذية وجرّبها. بعد ذلك اضغط «بدء من جديد» لتُزال الأسلاك وتوصّلها بنفسك.');
+      }
       if (widget.demo == 6) {
         // preview: the exercise wired with its reference solution and started
         for (final w in ex!.reference) {
@@ -207,7 +219,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   String get _storeKey => widget.exercise == null ? _prefKey : 'lab_ex_${widget.exercise}';
 
   void _persist() {
-    if (widget.demo > 0) return;
+    // the wired demonstration does not overwrite the student's own saved work
+    if (widget.demo > 0 || _demoWired) return;
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 600), () async {
       final prefs = await SharedPreferences.getInstance();
@@ -279,15 +292,22 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     );
   }
 
-  void _showSolution() {
+  /// the reference wiring of the exercise, in the usual colours
+  void _addSolution() {
     final e = ex;
-    if (e == null || !_editable()) return;
-    _snapshot();
+    if (e == null) return;
     doc.wires.clear();
     for (final w in e.reference) {
       final col = w.power ? (const {'br': 'br', 'bk': 'bk', 'gr': 'gy', 'gy': 'ge', 'bu': 'bu'}[w.col] ?? 'rd') : (w.col == 'bu' ? 'bu' : 'rd');
       doc.wires.add(LabWire(w.a, w.b, col));
     }
+  }
+
+  void _showSolution() {
+    final e = ex;
+    if (e == null || !_editable()) return;
+    _snapshot();
+    _addSolution();
     _toast('هذا هو التوصيل الصحيح. جرّب أن تمسحه وتوصّله بنفسك.');
     _changed();
   }
@@ -295,6 +315,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _resetExercise() {
     final e = ex;
     if (e == null || !_editable()) return;
+    _demoWired = false;
     _snapshot();
     doc = buildExercise(e.circuit).doc;
     tasksDone.clear();

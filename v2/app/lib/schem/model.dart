@@ -360,7 +360,7 @@ class SchemDoc {
       var name = s.d.nameAr;
       if (s.sym == 'coil_kc' || s.sym == 'kc3') name = 'كونتاكتور';
       if (s.sym == 'coil_ka') name = 'مرحّل مساعد';
-      if (s.sym == 'coil_kt') name = 'مؤقت زمني';
+      if (s.sym == 'coil_kt' || s.sym == 'coil_kto') name = 'مؤقت زمني';
       if (s.sym == 'ol3') name = 'أوفرلود حراري';
       final aux = syms.where((o) => o.tag == s.tag && o.d.role == SymRole.contact).length;
       var sp = spec(kc ? syms.firstWhere((o) => o.tag == s.tag && o.sym == 'coil_kc', orElse: () => s) : s);

@@ -103,7 +103,7 @@ const kSymCategories = <(String, int, List<String>)>[
   ('التغذية', 0xFF35E08A, ['sup3', 'sup1', 'L1', 'L2', 'L3', 'N', 'PE', 'trafo', 'psu']),
   ('الحماية والفصل', 0xFFFF5A64, ['mcb1', 'mcb2', 'mcb3', 'mcb4', 'fuse', 'rccb', 'mpcb', 'isol3', 'ol3', 'olnc', 'olno', 'phr']),
   ('الكونتاكتور والمرحل', 0xFF4FD8FF, ['coil_kc', 'kc3', 'no', 'nc', 'coil_ka']),
-  ('المؤقتات', 0xFF3D8BFF, ['coil_kt', 'tno', 'tnc']),
+  ('المؤقتات', 0xFF3D8BFF, ['coil_kt', 'coil_kto', 'tno', 'tnc']),
   ('أوامر التشغيل', 0xFFB07CFF, ['pb_no', 'pb_nc', 'estop', 'sel', 'ls_no', 'ls_nc']),
   ('الحساسات', 0xFFFFC14D, ['prox_ind', 'prox_cap', 'photo', 'float_no', 'float_nc', 'press_no', 'thermo_nc', 'reed_no']),
   ('الأحمال', 0xFFC9A27E, ['lamp', 'bz', 'horn', 'yv', 'heat', 'motor1', 'motor3', 'motor6']),
@@ -154,8 +154,11 @@ final Map<String, SymDef> kSyms = {
         key: 'coil_ka', nameAr: 'ملف مرحّل مساعد', category: 'الكونتاكتور والمرحل', prefix: 'KA', w: 4, h: 4,
         pins: [SymPin('A1', 2, 0, 'A1'), SymPin('A2', 2, 4, 'A2')], role: SymRole.host, engine: 'relay', params: {'coilV': 220.0}),
     const SymDef(
-        key: 'coil_kt', nameAr: 'ملف مؤقت زمني', category: 'المؤقتات', prefix: 'KT', w: 4, h: 4,
+        key: 'coil_kt', nameAr: 'ملف مؤقت تأخير توصيل ON-DELAY', category: 'المؤقتات', prefix: 'KT', w: 4, h: 4,
         pins: [SymPin('A1', 2, 0, 'A1'), SymPin('A2', 2, 4, 'A2')], role: SymRole.host, engine: 'timer', params: {'mode': 'on', 'T': 5.0}),
+    const SymDef(
+        key: 'coil_kto', nameAr: 'ملف مؤقت تأخير فصل OFF-DELAY', category: 'المؤقتات', prefix: 'KT', w: 4, h: 4,
+        pins: [SymPin('A1', 2, 0, 'A1'), SymPin('A2', 2, 4, 'A2')], role: SymRole.host, engine: 'timer', params: {'mode': 'off', 'T': 5.0}),
     const SymDef(key: 'tno', nameAr: 'تلامس زمني مفتوح', category: 'المؤقتات', prefix: 'KT', w: 2, h: 4, pins: _two, role: SymRole.contact, kind: 'TNO'),
     const SymDef(key: 'tnc', nameAr: 'تلامس زمني مغلق', category: 'المؤقتات', prefix: 'KT', w: 2, h: 4, pins: _two, role: SymRole.contact, kind: 'TNC'),
     const SymDef(key: 'pb_no', nameAr: 'ضاغط تشغيل NO', category: 'أوامر التشغيل', prefix: 'S', w: 2, h: 4, pins: [SymPin('13', 1, 0, '13'), SymPin('14', 1, 4, '14')], role: SymRole.device, engine: 'pb_no'),
@@ -767,21 +770,23 @@ void paintSymbol(Canvas c, SymDef d,
     case 'coil_kc':
     case 'coil_ka':
     case 'coil_kt':
+    case 'coil_kto':
       l(2, 0, 2, 1.25);
       l(2, 2.75, 2, 4);
       final r = Rect.fromLTRB(0.7 * g, 1.25 * g, 3.3 * g, 2.75 * g);
       c.drawRect(r, Paint()..color = on ? const Color(0xFFBDF2D3) : (bad ? const Color(0xFFFFD6DB) : Colors.white));
       c.drawRect(r, live ? act : pen);
-      if (d.key == 'coil_kt') {
+      if (d.key == 'coil_kt' || d.key == 'coil_kto') {
         final sub = Rect.fromLTRB(0.7 * g, 1.25 * g, 1.35 * g, 2.75 * g);
         c.drawRect(sub, pen);
+        // IEC 60617: on-delay (slow to operate) = a cross in the side box,
+        // off-delay (slow to release) = the side box filled black
         if ((p['mode'] ?? 'on') == 'on') {
-          c.drawRect(sub.deflate(3), Paint()..color = ink);
-        } else {
-          for (var y = sub.top + 3; y < sub.bottom; y += 5) {
-            c.drawLine(Offset(sub.left + 2, y), Offset(sub.right - 2, y + 3), pen..strokeWidth = 1);
-          }
+          c.drawLine(sub.topLeft, sub.bottomRight, pen..strokeWidth = 1.4);
+          c.drawLine(sub.bottomLeft, sub.topRight, pen);
           pen.strokeWidth = 2;
+        } else {
+          c.drawRect(sub, Paint()..color = ink);
         }
       }
       tagText(y: 2, x: 0.5);

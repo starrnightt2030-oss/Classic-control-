@@ -155,12 +155,14 @@ class SheetPainter extends CustomPainter {
     if (paper) paintPaper(c, doc, print: print, date: date);
     _wires(c);
     final nums = doc.contactNumbers();
+    // timed contacts take the delay kind (IEC arc direction) from their coil
+    final offTags = {for (final s in doc.syms) if (s.sym == 'coil_kto' || (s.sym == 'coil_kt' && s.p['mode'] == 'off')) s.tag};
     for (final s in doc.syms) {
       c.save();
       c.translate(s.x * g, s.y * g);
       c.save();
       symTransform(c, s.d.w, s.d.h, s.rot, s.flip);
-      paintSymbol(c, s.d, look: lookOf(s, sim), tag: s.tag, p: s.p, contactNo: nums[s.id] ?? '', rot: s.rot, flip: s.flip);
+      paintSymbol(c, s.d, look: lookOf(s, sim), tag: s.tag, p: (s.sym == 'tno' || s.sym == 'tnc') && offTags.contains(s.tag) ? {...s.p, 'mode': 'off'} : s.p, contactNo: nums[s.id] ?? '', rot: s.rot, flip: s.flip);
       c.restore();
       if (s.p['burnt'] == true) _burnt(c, s);
       c.restore();

@@ -342,7 +342,7 @@ void paintSymbol(Canvas c, SymDef d,
 
   /// one switching contact on column [x] (grid), terminals at rows 0 and [h]
   /// no: normally open · closed: drawn closed
-  void contact(double x, bool no, bool closed, {bool arcTop = false, bool delay = false, bool breaker = false}) {
+  void contact(double x, bool no, bool closed, {bool arcTop = false, bool delay = false, bool offDelay = false, bool breaker = false}) {
     const top = 1.3, bot = 2.7;
     l(x, 0, x, top);
     l(x, bot, x, 4);
@@ -365,10 +365,11 @@ void paintSymbol(Canvas c, SymDef d,
       ..strokeCap = StrokeCap.round) : pen;
     l(x, bot, end.dx, end.dy, bp);
     if (delay) {
-      // on-delay "parachute" on the blade
+      // IEC 60617 delay "parachute" on the blade: arc opens away from the blade
+      // for on-delay, and towards it (mirrored) for off-delay
       final m = Offset((x + end.dx) / 2, (bot + end.dy) / 2);
       l(m.dx, m.dy, m.dx - 0.75, m.dy);
-      c.drawArc(Rect.fromCircle(center: Offset((m.dx - 0.95) * g, m.dy * g), radius: 0.28 * g), -math.pi / 2, math.pi, false, pen);
+      c.drawArc(Rect.fromCircle(center: Offset((m.dx - 0.95) * g, m.dy * g), radius: 0.28 * g), offDelay ? math.pi / 2 : -math.pi / 2, math.pi, false, pen);
     }
   }
 
@@ -688,7 +689,7 @@ void paintSymbol(Canvas c, SymDef d,
     case 'olnc':
       final no = d.kind.endsWith('NO');
       final closed = look?.closed ?? !no;
-      contact(1, no, closed, delay: d.kind.startsWith('T'));
+      contact(1, no, closed, delay: d.kind.startsWith('T'), offDelay: p['mode'] == 'off');
       if (d.kind.startsWith('OL')) {
         // thermal actuator mark
         final m = bladeMid(1, no, closed);

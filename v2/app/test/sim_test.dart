@@ -136,6 +136,41 @@ void main() {
     expect(until(b, () => motorStopped(b, 'M1'), timeout: 12), isTrue);
   });
 
+  test('off-delay: staircase light, fan after-run, restart lock', () {
+    final a = powered('c_stair');
+    expect(a['H1'].s.v, lessThan(50));
+    press(a, 'S1');
+    a.run(1);
+    expect(a['H1'].s.v, greaterThan(150));
+    expect(a['H2'].s.v, greaterThan(150));
+    expect(until(a, () => a['H1'].s.v < 50, timeout: 10), isTrue);
+
+    final b = powered('c_fan_after');
+    press(b, 'S1');
+    expect(until(b, () => motorRunning(b, 'M1') && motorRunning(b, 'M2')), isTrue);
+    press(b, 'S0');
+    b.run(1.5);
+    expect(motorStopped(b, 'M1'), isTrue);
+    expect(isOn(b, 'K2'), isTrue);
+    expect(until(b, () => motorStopped(b, 'M2'), timeout: 12), isTrue);
+
+    final c = powered('c_restart_lock');
+    expect(c['H2'].s.v, lessThan(50));
+    press(c, 'S1');
+    expect(until(c, () => motorRunning(c, 'M1')), isTrue);
+    expect(c['H2'].s.v, lessThan(50), reason: 'wait lamp is off while running');
+    press(c, 'S0');
+    c.run(0.5);
+    expect(isOn(c, 'K1'), isFalse);
+    expect(c['H2'].s.v, greaterThan(150));
+    press(c, 'S1');
+    c.run(0.5);
+    expect(isOn(c, 'K1'), isFalse, reason: 'locked out until the timer runs out');
+    expect(until(c, () => c['H2'].s.v < 50, timeout: 10), isTrue);
+    press(c, 'S1');
+    expect(until(c, () => motorRunning(c, 'M1')), isTrue);
+  });
+
   test('sequence: second only after first', () {
     final l = powered('c_seq_on');
     press(l, 'S3');

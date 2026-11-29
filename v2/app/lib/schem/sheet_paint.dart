@@ -21,6 +21,7 @@ SymLook? lookOf(SPlaced s, SchemSim? sim) {
       return SymLook(closed: c?.s.on ?? false);
     case SymRole.hostPart:
       if (s.sym == 'coil_cntr') return SymLook(energised: c?.s.rst ?? false, note: (c?.s.rst ?? false) ? 'RESET' : null);
+      if (s.sym == 'coil_cntd') return SymLook(energised: c?.s.dn ?? false);
       return SymLook(closed: c?.s.on ?? false);
     case SymRole.host:
       if (c == null) return const SymLook();

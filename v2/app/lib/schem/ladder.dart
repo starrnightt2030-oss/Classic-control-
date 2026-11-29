@@ -37,6 +37,7 @@ E relay(String t) => E('coil_ka', t);
 E timer(String t, String mode, double s) => E(mode == 'off' ? 'coil_kto' : 'coil_kt', t, {'mode': mode, 'T': s});
 E counter(String t, int n) => E('coil_cnt', t, {'N': n});
 E counterReset(String t) => E('coil_cntr', t);
+E counterDown(String t) => E('coil_cntd', t);
 E cno(String t) => E('cno', t, const {'no': '15-18'});
 E cnc(String t) => E('cnc', t, const {'no': '15-16'});
 E lamp(String t, String col) => E('lamp', t, {'col': col});
@@ -854,7 +855,7 @@ final List<ReadyCircuit> kReady = [
               [tno('KT2'), valve('Y2')],
             ]),
           ])),
-  ReadyCircuit('l_pack2', 'خطوط الإنتاج', 'خط تعبئة وتغليف بسيرين وعداد 6 قطع', 'K1 يعمل والكرتونة في مكانها والعداد لم يكمل. عند 6 يعمل K2 ويبقى حتى تصل الكرتونة التالية، ويصفّر العداد بعد خروج الممتلئة.',
+  ReadyCircuit('l_pack2', 'خطوط الإنتاج', 'خط تعبئة وتغليف بسيرين وعداد 6 قطع', 'B2 يشغّل KA2 والكرتونة في مكانها. K1 يعمل والعداد لم يكمل. عند 6 يعمل K2 ويبقى حتى تصل الكرتونة التالية، ويصفّر العداد بعد خروج الممتلئة.',
       () => _make('تعبئة وتغليف بعداد', (l) => l.dol([('K1', 'F2', 'M1'), ('K2', 'F3', 'M2')]), [
             olnc('F2'),
             olnc('F3'),
@@ -864,13 +865,203 @@ final List<ReadyCircuit> kReady = [
               [
                 no('KA1', '21-24'),
                 Par([
-                  [photoNo('B2'), cnc('KC1'), nc('K2', '21-22'), coil('K1')],
-                  [Par([[photoNo('B2'), cno('KC1')], [photoNc('B2')]]), coil('K2')],
-                  [photoNo('B2'), cno('KC1'), lamp('H2', 'y')],
-                  [photoNc('B2'), no('K2', '53-54'), counterReset('KC1')],
+                  [photoNo('B2'), relay('KA2')],
+                  [no('KA2', '21-24'), cnc('KC1'), nc('K2', '21-22'), coil('K1')],
+                  [Par([[no('KA2', '21-24'), cno('KC1')], [nc('KA2', '11-12')]]), Par([[coil('K2')], [lamp('H2', 'y')]])],
+                  [nc('KA2', '21-22'), no('K2', '53-54'), counterReset('KC1')],
                   [photoNo('B1'), counter('KC1', 6)],
                 ])
               ],
+            ]),
+          ])),
+  ReadyCircuit('l_cutter', 'خطوط الإنتاج', 'ماكينة قص أطوال ثابتة بعداد دفعة', 'K1 يغذي حتى مصد الطول B1. KA2 يمسك القص حتى B2 والسكين Y1 معه. كل قصة نبضة للعداد، وعند 5 ينفصل KA1.',
+      () => _make('قص أطوال ثابتة', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [cnc('KC1'), Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+                  [cno('KC1'), lamp('H2', 'y')],
+                  [
+                    no('KA1', '21-24'),
+                    Par([
+                      [lsNc('B1'), nc('KA2', '21-22'), coil('K1')],
+                      [Par([[lsNo('B1')], [no('KA2', '11-14')]]), lsNc('B2'), Par([[relay('KA2')], [valve('Y1')]])],
+                      [lsNo('B2'), counter('KC1', 5)],
+                    ])
+                  ],
+                ])
+              ],
+              [start('S2'), counterReset('KC1')],
+            ]),
+          ])),
+  ReadyCircuit('l_punch', 'خطوط الإنتاج', 'مكبس تخريم ببستم مزدوج الفعل وعدد ضربات', 'KA2 ذاكرة الاتجاه بين B1 أعلى وB2 أسفل. نقطته المفتوحة للنزول Y1 والمغلقة للصعود Y2. وعند 4 ضربات ينفصل KA1.',
+      () => _make('مكبس تخريم', (l) => 2, [
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [cnc('KC1'), Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+                  [cno('KC1'), lamp('H2', 'y')],
+                  [no('KA1', '21-24'), Par([[Par([[reed('B1')], [no('KA2', '11-14')]]), lsNc('B2'), relay('KA2')], [lsNo('B2'), counter('KC1', 4)]])],
+                  [no('KA2', '21-24'), valve('Y1')],
+                  [nc('KA2', '21-22'), valve('Y2')],
+                ])
+              ],
+              [start('S2'), counterReset('KC1')],
+            ]),
+          ])),
+  ReadyCircuit('l_shutter', 'خطوط الإنتاج', 'باب رول بإغلاق تلقائي وخلية أمان', 'فتح K1 حتى B1 وغلق K2 حتى B2. KT1 يغلق بعد 8 ث من الفتح، والخلية B3 توقف النزول وتعيد الفتح.',
+      () => _make('باب رول', (l) => l.reversing('K1', 'K2', 'F2', 'M1'), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('K1', '13-14')], [photoNo('B3')]]), lsNc('B1'), nc('K2', '21-22'), coil('K1')],
+              [Par([[start('S2')], [no('K2', '13-14')], [tno('KT1')]]), lsNc('B2'), photoNc('B3'), nc('K1', '21-22'), coil('K2')],
+              [lsNo('B1'), timer('KT1', 'on', 8)],
+              [Par([[no('K1', '53-54')], [no('K2', '53-54')]]), lamp('H1', 'y')],
+            ]),
+          ], mech: [['K1', 'K2']])),
+  ReadyCircuit('l_traffic', 'خطوط الإنتاج', 'إشارة مرور تقاطع بأربعة مؤقتات في حلقة', 'KT1 أخضر أ، KT2 أصفر أ، KT3 أخضر ب، KT4 أصفر ب، ثم KA3 يعيد الحلقة. KA2 يفصل أحمر ب أثناء مرحلتي الطريق ب.',
+      () => _make('إشارة مرور', (l) => 2, [
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+              [
+                no('KA1', '21-24'),
+                Par([
+                  [nc('KA3', '11-12'), timer('KT1', 'on', 6)],
+                  [tnc('KT1'), lamp('G1', 'g')],
+                  [
+                    tno('KT1'),
+                    Par([
+                      [timer('KT2', 'on', 2)],
+                      [tnc('KT2'), lamp('Y1', 'y')],
+                      [
+                        tno('KT2'),
+                        Par([
+                          [relay('KA2')],
+                          [lamp('R1', 'r')],
+                          [timer('KT3', 'on', 6)],
+                          [tnc('KT3'), lamp('G2', 'g')],
+                          [tno('KT3'), Par([[timer('KT4', 'on', 2)], [tnc('KT4'), lamp('Y2', 'y')], [tno('KT4'), relay('KA3')]])],
+                        ])
+                      ],
+                    ])
+                  ],
+                  [nc('KA2', '11-12'), lamp('R2', 'r')],
+                ])
+              ],
+            ]),
+          ])),
+  ReadyCircuit('l_chem', 'خطوط الإنتاج', 'خلاط كيماويات بثلاث مراحل', 'KA1 يملأ بـY1 حتى B1. KA2 يمسك عبر B2، والمؤقت KT1 يخلط بـK1 ثم يفرّغ بـY2 حتى B2.',
+      () => _make('خلاط 3 مراحل', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), floatNc('B1'), Par([[relay('KA1')], [valve('Y1')]])],
+              [Par([[floatNo('B1')], [no('KA2', '11-14'), floatNo('B2')]]), Par([[relay('KA2')], [lamp('H1', 'g')]])],
+              [no('KA2', '21-24'), Par([[timer('KT1', 'on', 6)], [tnc('KT1'), coil('K1')], [tno('KT1'), valve('Y2')]])],
+            ]),
+          ])),
+  ReadyCircuit('l_comp', 'خطوط الإنتاج', 'ضاغط هواء بستار دلتا ومفتاح ضغط', 'KA1 يحفظ أمر التشغيل، ونقطة مفتاح الضغط B1 المغلقة تشغّل ستار دلتا وتوقفه. صمام التفريغ Y1 مع ملف الستار.',
+      () => _make('ضاغط هواء', (l) => l.starDelta('KM1', 'F2', 'KM3', 'KM2', 'M1'), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+              [
+                no('KA1', '21-24'),
+                const E('press_nc', 'B1'),
+                Par([
+                  [coil('KM1')],
+                  [timer('KT1', 'on', 4)],
+                  [tnc('KT1'), nc('KM3', '21-22'), Par([[coil('KM2')], [valve('Y1')]])],
+                  [tno('KT1'), nc('KM2', '21-22'), Par([[coil('KM3')], [lamp('H2', 'y')]])],
+                ])
+              ],
+            ]),
+          ], mech: [['KM2', 'KM3']])),
+  ReadyCircuit('l_parking', 'خطوط الإنتاج', 'مدخل جراج بعداد صاعد هابط', 'B1 مع KC1 15-16 يرفع الذراع عبر مؤقت تأخير فصل. الذراع المرفوع B3 يعدّ صاعدًا، والخارجة B2 تعدّ هابطًا على D.',
+      () => _make('جراج بعداد', (l) => 2, [
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), relay('KA1')],
+              [
+                no('KA1', '21-24'),
+                Par([
+                  [cnc('KC1'), Par([[photoNo('B1'), timer('KT1', 'off', 1.5)], [lamp('H1', 'g')]])],
+                  [cno('KC1'), lamp('H2', 'r')],
+                  [tno('KT1'), valve('Y1')],
+                  [lsNo('B3'), counter('KC1', 5)],
+                  [photoNo('B2'), counterDown('KC1')],
+                ])
+              ],
+            ]),
+          ])),
+  ReadyCircuit('l_tunnel', 'خطوط الإنتاج', 'فرن نفقي بترموستات ومروحة بعد الإيقاف', 'KT1 تأخير فصل للمروحة K2. السخانات E1 من الترموستات المغلق ونقطة K2. وعند الوصول للحرارة يمسك KA2 فيدور السير K1.',
+      () => _make('فرن نفقي', (l) => l.dol([('K1', 'F2', 'M1'), ('K2', 'F3', 'M2')]), [
+            olnc('F2'),
+            olnc('F3'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+                  [
+                    no('KA1', '21-24'),
+                    Par([
+                      [timer('KT1', 'off', 8)],
+                      [const E('thermo_nc', 'B1'), no('K2', '13-14'), const E('heat', 'E1')],
+                      [Par([[lsNo('B1')], [no('KA2', '11-14')]]), relay('KA2')],
+                      [no('KA2', '21-24'), coil('K1')],
+                    ])
+                  ],
+                ])
+              ],
+              [tno('KT1'), coil('K2')],
+            ]),
+          ])),
+  ReadyCircuit('l_bottle3', 'خطوط الإنتاج', 'خط زجاجات 3 محطات بسير متقطع وعداد صندوق', 'B1 يوقف السير ويشغّل KT1. أثناء العدّ تعمل Y1 وY2 وY3، وبعده يتحرك السير خطوة ويعدّ. عند 6 يقف حتى التصفير.',
+      () => _make('خط 3 محطات', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+                  [
+                    no('KA1', '21-24'),
+                    Par([
+                      [Par([[photoNc('B1')], [photoNo('B1'), tno('KT1')]]), Par([[cnc('KC1'), coil('K1')], [cno('KC1'), lamp('H2', 'y')]])],
+                      [photoNo('B1'), Par([[timer('KT1', 'on', 2)], [tnc('KT1'), Par([[valve('Y1')], [valve('Y2')], [valve('Y3')]])], [tno('KT1'), counter('KC1', 6)]])],
+                    ])
+                  ],
+                ])
+              ],
+              [start('S2'), counterReset('KC1')],
+            ]),
+          ])),
+  ReadyCircuit('l_incline', 'خطوط الإنتاج', 'سير مائل بمراقبة انحشار وسارينة', 'مؤقتان على نقطتي حساس الحركة B1. أيهما ينتهي يشغّل KA2 الذي يفصل KA1 ويشغّل السارينة P1 حتى إعادة الضبط S2.',
+      () => _make('سير مائل بمراقبة انحشار', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [nc('KA2', '11-12'), Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+                  [
+                    no('KA1', '21-24'),
+                    Par([
+                      [coil('K1')],
+                      [no('K1', '53-54'), Par([[lsNc('B1'), timer('KT1', 'on', 3)], [lsNo('B1'), timer('KT2', 'on', 3)]])],
+                    ])
+                  ],
+                  [Par([[no('K1', '53-54'), Par([[tno('KT1')], [tno('KT2')]])], [no('KA2', '11-14'), stop('S2')]]), relay('KA2')],
+                ])
+              ],
+              [no('KA2', '21-24'), Par([[const E('horn', 'P1')], [lamp('H3', 'r')]])],
             ]),
           ])),
   ReadyCircuit('l_line3', 'خطوط الإنتاج', 'خط تغليف: تشغيل بالتتابع وإيقاف بالعكس', 'K3 على طول، وK2 بعد KT1، وK1 بعد KT2. وفي الإيقاف KT3 وKT4 (تأخير فصل) بيوقفوا K2 ثم K3.',

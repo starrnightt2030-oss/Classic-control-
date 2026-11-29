@@ -700,6 +700,387 @@ class Pack2Plant extends Plant {
   }
 }
 
+/// fixed-length cutter: feed rollers (M1) push a strip under a guillotine. B1 is the
+/// length stop (the strip end reached the set length), Y1 drives the knife down (spring
+/// return), B2 the knife at the bottom. A cut at the stop makes a good piece.
+class CutterPlant extends Plant {
+  @override
+  String get key => 'cutter';
+  double x = 0, knife = 0; // strip out past the knife 0…1 (1 = set length) · knife 0 up … 1 down
+  int pieces = 0; // pieces in the tray (for the scene)
+  bool _cut = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    final blocked = knife > 0.3; // the knife in the strip holds it
+    if (!blocked) x += v * 0.22 * dt;
+    if (x > 1.12) {
+      x = 1.12;
+      if (!_cut) {
+        _cut = true;
+        bump('الشريط تجاوز المصد');
+      }
+    }
+    knife = (knife + (io.on('Y1') ? 2.2 : -1.6) * dt).clamp(0.0, 1.0).toDouble();
+    if (knife >= 0.93 && x > 0.02) {
+      bump(x >= 0.97 ? 'قطع بطول صحيح' : 'قطع قصيرة');
+      if (x >= 0.97) pieces = (pieces + 1) % 9;
+      x = 0;
+      _cut = false;
+    }
+    put(io, 'B1', x >= 0.98);
+    put(io, 'B2', knife >= 0.95);
+  }
+}
+
+/// punching press with a double-acting cylinder: Y1 drives the ram down, Y2 up (both or
+/// neither: it stays); B1 ram at the top, B2 at the bottom. Each bottom is one hole.
+class PunchPlant extends Plant {
+  @override
+  String get key => 'punch';
+  double z = 0;
+  int holes = 0;
+  @override
+  void step(double dt, PlantIo io) {
+    final dn = io.on('Y1'), up = io.on('Y2');
+    final was = z;
+    if (dn && !up) z += 1.3 * dt;
+    if (up && !dn) z -= 1.6 * dt;
+    z = z.clamp(0.0, 1.0).toDouble();
+    if (was < 0.98 && z >= 0.98) {
+      holes++;
+      bump('ثقوب');
+    }
+    put(io, 'B1', z <= 0.02);
+    put(io, 'B2', z >= 0.98);
+  }
+
+  @override
+  void tap(double x, double y) => holes = 0; // a new sheet
+}
+
+/// roller shutter: M1 forward opens (up), reverse closes; B1 fully open, B2 closed,
+/// B3 the safety light barrier in the doorway (a tap puts or takes a car).
+class ShutterPlant extends Plant {
+  @override
+  String get key => 'shutter';
+  double z = 0; // 0 closed … 1 open
+  bool car = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = io.motor('M1');
+    final was = z;
+    z = (z + v * 0.14 * dt).clamp(0.0, 1.0).toDouble();
+    if (car && z < 0.35 && was >= 0.35 && v < 0) bump('الباب نزل على السيارة');
+    if (was < 0.99 && z >= 0.99) bump('مرات فتح');
+    put(io, 'B1', z >= 0.99);
+    put(io, 'B2', z <= 0.01);
+    put(io, 'B3', car);
+  }
+
+  @override
+  void tap(double x, double y) => car = !car;
+}
+
+/// a crossroads: road A lamps R1 red, Y1 yellow, G1 green; road B R2, Y2, G2 (coils on
+/// the machine). Cars wait at red and cross on green.
+class TrafficPlant extends Plant {
+  @override
+  String get key => 'traffic';
+  final a = <Box>[], b = <Box>[];
+  double _fa = 0.5, _fb = 1.6;
+  static const stopAt = 0.38, cross = 0.62;
+  @override
+  void step(double dt, PlantIo io) {
+    final ga = io.on('G1'), ya = io.on('Y1'), ra = io.on('R1');
+    final gb = io.on('G2'), yb = io.on('Y2'), rb = io.on('R2');
+    if ((ga || ya) && (gb || yb)) {
+      if (t - (_danger ?? -9) > 2) bump('خطر تصادم');
+      _danger = t;
+    }
+    if ((ga && ra) || (gb && rb)) bump('لمبتان معًا في إشارة واحدة');
+    for (final (cars, go, fd) in [(a, ga, 0), (b, gb, 1)]) {
+      if (fd == 0) {
+        _fa -= dt;
+        if (_fa <= 0 && cars.where((c) => c.s < 0.12).isEmpty) {
+          cars.add(Box(0));
+          _fa = 3.2;
+        }
+      } else {
+        _fb -= dt;
+        if (_fb <= 0 && cars.where((c) => c.s < 0.12).isEmpty) {
+          cars.add(Box(0));
+          _fb = 3.7;
+        }
+      }
+      cars.sort((p, q) => q.s.compareTo(p.s));
+      double front = 99;
+      for (final c in cars) {
+        var ns = c.s + 0.16 * dt;
+        // red (or yellow): stop at the line, unless already in the junction
+        if (!go && c.s <= stopAt && ns > stopAt) ns = stopAt;
+        ns = math.min(ns, front - 0.12);
+        c.s = math.max(c.s, ns);
+        front = c.s;
+      }
+      final out = cars.where((c) => c.s >= 1).toList();
+      for (final c in out) {
+        cars.remove(c);
+        bump('سيارات عبرت');
+      }
+    }
+  }
+
+  double? _danger;
+}
+
+/// chemical mixer: Y1 fills the vessel until the high level B1, M1 turns the agitator,
+/// Y2 drains it down to the low level B2 (B2 = level above the low mark).
+class ChemPlant extends Plant {
+  @override
+  String get key => 'chem';
+  double level = 0, angle = 0, mixed = 0;
+  @override
+  void step(double dt, PlantIo io) {
+    final f = io.on('Y1'), d = io.on('Y2');
+    final m = io.motor('M1').abs();
+    angle = (angle + m * 300 * dt) % 360;
+    if (f) level += 0.09 * dt;
+    if (d) level -= 0.12 * dt;
+    if (level > 1.0) bump('الخزان فاض');
+    level = level.clamp(0.0, 1.0).toDouble();
+    if (m > 0.3 && level > 0.5) mixed += dt;
+    if (d && level < 0.1 && mixed > 0) {
+      bump(mixed >= 4 ? 'دفعات مخلوطة' : 'دفعات غير مخلوطة');
+      mixed = 0;
+    }
+    if (m > 0.3 && level < 0.2) bump('الخلاط دار والخزان فارغ');
+    put(io, 'B1', level >= 0.9);
+    put(io, 'B2', level >= 0.08);
+  }
+}
+
+/// air compressor: M1 (star-delta) drives the pump; it builds pressure only when the
+/// unloader valve Y1 is off. B1 is the pressure switch: its contact opens at the cut-out
+/// pressure (p ≥ 0.9) and closes again at the cut-in pressure (p ≤ 0.6).
+class CompressorPlant extends Plant {
+  @override
+  String get key => 'comp';
+  double p = 0.3, angle = 0;
+  bool _cut = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final m = io.motor('M1').abs();
+    angle = (angle + m * 420 * dt) % 360;
+    final loaded = m > 0.6 && !io.on('Y1');
+    p += ((loaded ? 0.07 : 0) - 0.018) * dt;
+    if (p > 1.05) {
+      p = 1.05;
+      bump('صمام الأمان نفّس');
+    }
+    p = math.max(0.0, p);
+    if (!_cut && p >= 0.9) _cut = true;
+    if (_cut && p <= 0.6) _cut = false;
+    if (m > 0.05 && m < 0.6 && !io.on('Y1')) bump('بدء بحمل');
+    put(io, 'B1', _cut);
+  }
+}
+
+/// car park: the entry barrier Y1 lifts while energised (spring down); B1 a car at the
+/// entry, B2 a car leaving at the exit, B3 the barrier is up. Cars arrive by themselves
+/// (a tap sends one more); one leaves now and then.
+class ParkingPlant extends Plant {
+  @override
+  String get key => 'parking';
+  double arm = 0;
+  int inside = 0;
+  static const places = 5;
+  double _arrive = 1.0, _leave = 14;
+  double entry = -1, exit = -1; // car on the entry / exit lane: 0 … 1, −1 none
+  @override
+  void step(double dt, PlantIo io) {
+    arm = (arm + (io.on('Y1') ? 1.4 : -1.2) * dt).clamp(0.0, 1.0).toDouble();
+    _arrive -= dt;
+    if (_arrive <= 0 && entry < 0) {
+      entry = 0;
+      _arrive = 4.5;
+    }
+    if (entry >= 0) {
+      final waitAt = 0.45;
+      var ne = entry + 0.3 * dt;
+      if (entry <= waitAt && ne > waitAt && arm < 0.9) ne = waitAt; // waits at the barrier
+      if (entry < waitAt + 0.15 && entry > waitAt && arm < 0.3) bump('الذراع نزل على السيارة');
+      entry = ne;
+      if (entry >= 1) {
+        entry = -1;
+        if (inside >= places) {
+          bump('دخلت والجراج كامل');
+        } else {
+          inside++;
+        }
+      }
+    }
+    _leave -= dt;
+    if (_leave <= 0 && exit < 0 && inside > 0) {
+      exit = 0;
+      inside--;
+      _leave = 11;
+    }
+    if (exit >= 0) {
+      exit += 0.3 * dt;
+      if (exit >= 1) {
+        exit = -1;
+        bump('سيارات خرجت');
+      }
+    }
+    put(io, 'B1', entry >= 0.3 && entry <= 0.6);
+    put(io, 'B2', exit >= 0.4 && exit <= 0.55);
+    put(io, 'B3', arm >= 0.95);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (entry < 0) entry = 0;
+  }
+}
+
+/// tunnel oven: the belt (M1) carries trays through the heated tunnel; E1 the heaters
+/// (temperature rises with E1, falls without), M2 the circulation fan. B1 is the
+/// thermostat: closed while the tunnel is at baking temperature.
+class TunnelPlant extends Plant {
+  @override
+  String get key => 'tunnel';
+  final trays = <Box>[];
+  double temp = 0, angle = 0, _feed = 0.5;
+  bool _ok = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1')), fan = io.motor('M2').abs();
+    angle = (angle + fan * 400 * dt) % 360;
+    final e = io.on('E1');
+    temp += ((e ? (fan > 0.3 ? 0.11 : 0.06) : 0) - 0.025 * temp) * dt;
+    if (e && fan < 0.3 && temp > 0.75) bump('سخانات بلا مروحة');
+    temp = temp.clamp(0.0, 1.2).toDouble();
+    if (!_ok && temp >= 0.8) _ok = true;
+    if (_ok && temp < 0.7) _ok = false;
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && trays.where((b) => b.s < 0.14).isEmpty) {
+      trays.add(Box(0));
+      _feed = 3.4;
+    }
+    for (final b in trays) {
+      b.s += v * 0.06 * dt;
+      if (b.s > 0.25 && b.s < 0.8) b.fill += (temp >= 0.7 ? 1 : 0) * dt; // time baked hot
+    }
+    final out = trays.where((b) => b.s >= 1).toList();
+    for (final b in out) {
+      trays.remove(b);
+      bump(b.fill >= 6 ? 'صواني ناضجة' : 'صواني غير ناضجة');
+    }
+    put(io, 'B1', _ok);
+  }
+}
+
+/// three-station bottle line: the belt (M1) moves the bottles one pitch at a time;
+/// B1 sees a bottle lined up at the stations. Y1 fills, Y2 presses the cap, Y3 labels:
+/// each station works on the bottle in front of it while the belt stands.
+class Bottle3Plant extends Plant {
+  @override
+  String get key => 'bottle3';
+  final bottles = <Box>[]; // s in pitches: stations at 1, 2, 3; out at 4.5
+  double head = 0;
+  final done = <int, int>{}; // bottle id → stations done (bit 1 fill · 2 cap · 4 label)
+  static const pitch = 1.0;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    // the infeed star puts the next bottle exactly one pitch behind the last one
+    if (bottles.isEmpty) {
+      bottles.add(Box(0));
+    } else {
+      final last = bottles.map((b) => b.s).reduce(math.min);
+      if (last >= pitch) bottles.add(Box(last - pitch));
+    }
+    for (final b in bottles) {
+      b.s += v * 0.35 * dt;
+    }
+    final y = [io.on('Y1'), io.on('Y2'), io.on('Y3')];
+    head = (head + ((y[1]) ? 3 : -3) * dt).clamp(0.0, 1.0).toDouble();
+    for (var k = 0; k < 3; k++) {
+      final at = bottles.where((b) => (b.s - (k + 1)).abs() < 0.06).firstOrNull;
+      if (!y[k]) continue;
+      if (at == null) {
+        if (k == 0) bump('محطة التعبئة عملت بلا زجاجة');
+        continue;
+      }
+      if (v > 0.05) bump('محطة عملت والسير يتحرك');
+      if (k == 0) {
+        at.fill = math.min(1.0, at.fill + 0.6 * dt);
+        if (at.fill >= 1) done[at.id] = (done[at.id] ?? 0) | 1;
+      } else {
+        at.dwell += dt;
+        if (at.dwell > 0.5) done[at.id] = (done[at.id] ?? 0) | (k == 1 ? 2 : 4);
+      }
+    }
+    for (final b in bottles) {
+      if (!y[1] && !y[2]) b.dwell = 0;
+    }
+    final out = bottles.where((b) => b.s >= 4.5).toList();
+    for (final b in out) {
+      bottles.remove(b);
+      bump((done.remove(b.id) ?? 0) == 7 ? 'زجاجات جاهزة' : 'زجاجات ناقصة');
+    }
+    // the eye looks at station 1: a bottle there means every station has one lined up
+    put(io, 'B1', bottles.any((b) => (b.s - 1).abs() < 0.04));
+  }
+}
+
+/// inclined belt with a jam watch: M1 drives the belt; B1 is a sensor on the tail
+/// pulley that pulses as it turns. A tap jams (or frees) the belt: the motor runs but
+/// the pulley stands. P1 is the siren on the machine.
+class InclinePlant extends Plant {
+  @override
+  String get key => 'incline';
+  final sacks = <Box>[];
+  double angle = 0, _feed = 0.5;
+  bool jam = false;
+  double _stuck = 0;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    final moving = jam ? 0.0 : v;
+    angle = (angle + moving * 240 * dt) % 360;
+    if (jam && v > 0.3) {
+      _stuck += dt;
+      if (_stuck > 6) {
+        bump('الموتور احترق من الانحشار');
+        _stuck = -999;
+      }
+    }
+    _feed -= dt * (moving > 0.05 ? 1 : 0);
+    if (_feed <= 0 && sacks.where((b) => b.s < 0.15).isEmpty) {
+      sacks.add(Box(0));
+      _feed = 2.6;
+    }
+    for (final b in sacks) {
+      b.s += moving * 0.12 * dt;
+    }
+    final out = sacks.where((b) => b.s >= 1).toList();
+    for (final b in out) {
+      sacks.remove(b);
+      bump('أجولة صعدت');
+    }
+    // a cam with two lobes on the pulley: on for half a turn in every half turn
+    put(io, 'B1', (angle % 180) < 90);
+  }
+
+  @override
+  void tap(double x, double y) {
+    jam = !jam;
+    if (!jam) _stuck = 0;
+  }
+}
+
 /// a machine of lib/sim/plant.dart for the panel lab (the schematic machines and the
 /// production-line machines that only run in the lab)
 Plant? makeLabPlant(String? k) => switch (k) {
@@ -715,6 +1096,16 @@ Plant? makeLabPlant(String? k) => switch (k) {
       'line3' => Line3Plant(),
       'sort3' => Sort3Plant(),
       'pack2' => Pack2Plant(),
+      'cutter' => CutterPlant(),
+      'punch' => PunchPlant(),
+      'shutter' => ShutterPlant(),
+      'traffic' => TrafficPlant(),
+      'chem' => ChemPlant(),
+      'comp' => CompressorPlant(),
+      'parking' => ParkingPlant(),
+      'tunnel' => TunnelPlant(),
+      'bottle3' => Bottle3Plant(),
+      'incline' => InclinePlant(),
       _ => plantByKey(k)?.make(),
     };
 

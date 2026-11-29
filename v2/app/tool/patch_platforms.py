@@ -16,6 +16,35 @@ APP = pathlib.Path(__file__).resolve().parent.parent
 ICON = APP / "tool" / "icon"
 
 
+MAIN_ACTIVITY = """package PKG
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cc/native").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "androidId" -> result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))
+                "openUrl" -> try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+}
+"""
+
+
 def patch_android() -> None:
     man = APP / "android/app/src/main/AndroidManifest.xml"
     if not man.exists():
@@ -37,6 +66,11 @@ def patch_android() -> None:
         s = s.replace("<application", '<application\n        android:usesCleartextTraffic="true"', 1)
     s = re.sub(r'android:label="[^"]*"', 'android:label="Control Academy"', s, count=1)
     man.write_text(s, encoding="utf-8")
+
+    # a small channel for the activation lock: the Android ID, and opening a WhatsApp link
+    for kt in (APP / "android/app/src/main").rglob("MainActivity.kt"):
+        pkg = re.search(r"^package\s+([\w.]+)", kt.read_text(encoding="utf-8"), re.M).group(1)
+        kt.write_text(MAIN_ACTIVITY.replace("PKG", pkg), encoding="utf-8")
 
     res = APP / "android/app/src/main/res"
     for folder, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):

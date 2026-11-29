@@ -1,0 +1,14 @@
+name: cc_license
+description: Activation codes for Control Academy — shared by the app (verifies) and the key generator (signs).
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  cryptography: ^2.7.0
+  crypto: ^3.0.3
+
+dev_dependencies:
+  test: ^1.25.0

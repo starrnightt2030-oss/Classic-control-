@@ -7,6 +7,7 @@ on:
       - 'v2/app/**'
       - 'v2/assets/**'
       - 'v2/content/**'
+      - 'v2/packages/**'
       - '.github/workflows/v2-app.yml'
   workflow_dispatch:
 
@@ -61,7 +62,7 @@ jobs:
           set -o pipefail
           # retries with back-off: Maven Central / the plugin portal answer 429 now and then
           for i in 1 2 3 4; do
-            if flutter build apk --release --build-number ${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} 2>&1 | tee build.txt; then exit 0; fi
+            if flutter build apk --release --build-number ${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=LICENSE_PUBKEY=${{ secrets.LICENSE_PUBKEY }} --dart-define=LICENSE_WHATSAPP=${{ vars.LICENSE_WHATSAPP }} 2>&1 | tee build.txt; then exit 0; fi
             grep -q "429\|Could not resolve\|Could not GET" build.txt || break
             sleep $((i * 45))
           done
@@ -97,7 +98,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          flutter build windows --release --build-number ${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} 2>&1 | tee build.txt || { python tool/ci_report.py build.txt --tail; exit 1; }
+          flutter build windows --release --build-number ${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=LICENSE_PUBKEY=${{ secrets.LICENSE_PUBKEY }} --dart-define=LICENSE_WHATSAPP=${{ vars.LICENSE_WHATSAPP }} 2>&1 | tee build.txt || { python tool/ci_report.py build.txt --tail; exit 1; }
       - name: Bundle the Visual C++ runtime
         # app-local copies so the app starts on PCs without the VC++ Redistributable
         shell: pwsh

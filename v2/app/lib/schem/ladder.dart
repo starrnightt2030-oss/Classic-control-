@@ -43,6 +43,8 @@ E lamp(String t, String col) => E('lamp', t, {'col': col});
 E prox(String t) => E('prox_ind', t);
 E photo(String t) => E('photo', t);
 E reed(String t) => E('reed_no', t);
+E photoNo(String t) => E('photo_no', t);
+E photoNc(String t) => E('photo_nc', t);
 E valve(String t) => E('yv', t, const {'V': 220.0, 'W': 6.0, 'pf': 0.7});
 E floatNo(String t) => E('float_no', t);
 E floatNc(String t) => E('float_nc', t);
@@ -835,6 +837,40 @@ final List<ReadyCircuit> kReady = [
               [no('KA1', '21-24'), valve('Y1')],
               [Par([[const E('press_no', 'B2')], [no('KA2', '11-14')]]), lsNc('B1'), relay('KA2')],
               [const E('press_no', 'B2'), no('KA2', '21-24'), valve('Y2')],
+            ]),
+          ])),
+  ReadyCircuit('l_sort3', 'خطوط الإنتاج', 'فرز القطع حسب الحجم إلى 3 مقاسات', 'الخلية العالية B1 ترى الكبيرة فقط والمتوسطة B2 ترى المتوسطة. كل خلية تغذي مؤقت تأخير فصل يمسك بستمه حتى يكمل الشوط.',
+      () => _make('فرز 3 مقاسات', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [..._latch('S1', 'K1'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+                  [no('K1', '53-54'), Par([[photoNo('B1'), timer('KT1', 'off', 0.8)], [photoNo('B2'), timer('KT2', 'off', 0.8)]])],
+                ])
+              ],
+              [tno('KT1'), valve('Y1')],
+              [tno('KT2'), valve('Y2')],
+            ]),
+          ])),
+  ReadyCircuit('l_pack2', 'خطوط الإنتاج', 'خط تعبئة وتغليف بسيرين وعداد 6 قطع', 'K1 يعمل والكرتونة في مكانها والعداد لم يكمل. عند 6 يعمل K2 ويبقى حتى تصل الكرتونة التالية، ويصفّر العداد بعد خروج الممتلئة.',
+      () => _make('تعبئة وتغليف بعداد', (l) => l.dol([('K1', 'F2', 'M1'), ('K2', 'F3', 'M2')]), [
+            olnc('F2'),
+            olnc('F3'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA1', '11-14')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+              [
+                no('KA1', '21-24'),
+                Par([
+                  [photoNo('B2'), cnc('KC1'), nc('K2', '21-22'), coil('K1')],
+                  [Par([[photoNo('B2'), cno('KC1')], [photoNc('B2')]]), coil('K2')],
+                  [photoNo('B2'), cno('KC1'), lamp('H2', 'y')],
+                  [photoNc('B2'), no('K2', '53-54'), counterReset('KC1')],
+                  [photoNo('B1'), counter('KC1', 6)],
+                ])
+              ],
             ]),
           ])),
   ReadyCircuit('l_line3', 'خطوط الإنتاج', 'خط تغليف: تشغيل بالتتابع وإيقاف بالعكس', 'K3 على طول، وK2 بعد KT1، وK1 بعد KT2. وفي الإيقاف KT3 وKT4 (تأخير فصل) بيوقفوا K2 ثم K3.',

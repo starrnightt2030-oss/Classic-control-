@@ -219,16 +219,23 @@ def photo_eye(x, y, z, tag, facing=(0, 1, 0), g="frame"):
     lamp(tag, (x, y, z + 0.05), (1.0, 0.6, 0.05), r=0.008, base=False, g=g)
 
 
-def conveyor(L, w, top, g="frame", legs=4):
-    """belt conveyor along X from 0 to L, centred on y = 0, belt surface at z = top"""
+def conveyor(L, w, top, g="frame", legs=4, x0=0.0, leg_xs=None):
+    """belt conveyor along X from x0 to x0 + L, centred on y = 0, belt surface at z = top
+    (legs evenly spaced, or at [leg_xs])"""
+    if x0:
+        # build at the origin, then move the new objects along X
+        before = set(bpy.data.objects)
+        conveyor(L, w, top, g, legs, leg_xs=leg_xs)
+        for o in set(bpy.data.objects) - before:
+            o.location.x += x0
+        return
+    xs = leg_xs or [0.12 + i * (L - 0.24) / (legs - 1) for i in range(legs)]
     for s in (-1, 1):
         BX(0, L, s * (w / 2 + 0.005), s * (w / 2 + 0.045), top - 0.12, top + 0.02, P_["alu"], g)
-        for i in range(legs):
-            x = 0.12 + i * (L - 0.24) / (legs - 1)
+        for x in xs:
             BX(x - 0.025, x + 0.025, s * (w / 2 + 0.01) - 0.02, s * (w / 2 + 0.01) + 0.02, 0, top - 0.12, P_["alu"], g)
             BX(x - 0.05, x + 0.05, s * (w / 2 + 0.01) - 0.05, s * (w / 2 + 0.01) + 0.05, 0, 0.012, P_["steel"], g)
-    for i in range(legs):
-        x = 0.12 + i * (L - 0.24) / (legs - 1)
+    for x in xs:
         BX(x - 0.015, x + 0.015, -w / 2, w / 2, 0.25, 0.28, P_["alu"], g)
     BX(0.02, L - 0.02, -w / 2, w / 2, top - 0.012, top, P_["belt"], g, bw=0.002)
     BX(0.04, L - 0.04, -w / 2, w / 2, top - 0.1, top - 0.088, P_["belt"], g, bw=0.002)
@@ -1130,8 +1137,134 @@ def line3():
     made["proto_box"].location = (0.3, 0.0, 0.8)
 
 
+def pusher(px, yb, tag, g, stroke_tag=None):
+    """pneumatic cylinder on the near side of a belt at x = px, pushing along +Y; the rod
+    and plate are the node g (moved by the lab); its valve has the coil lamp [tag]"""
+    BX(px - 0.1, px + 0.1, yb - 0.66, yb - 0.05, 0.0, 0.78, P_["alu"])
+    C(0.04, (px, yb - 0.6, 0.9), (px, yb - 0.08, 0.9), P_["alu"], verts=32)
+    for yy in (yb - 0.6, yb - 0.1):
+        BX(px - 0.05, px + 0.05, yy - 0.02, yy + 0.02, 0.85, 0.95, P_["steel"])
+    BX(px + 0.07, px + 0.19, yb - 0.48, yb - 0.36, 0.95, 1.02, P_["dark"])
+    BX(px + 0.09, px + 0.17, yb - 0.48, yb - 0.4, 1.02, 1.09, P_["blue"])
+    lamp(tag, (px + 0.13, yb - 0.44, 1.105), (1.0, 0.75, 0.05), r=0.01, base=False)
+    label(tag, (px + 0.13, yb - 0.49, 1.0), 0.04, P_["white"])
+    C(0.006, (px + 0.09, yb - 0.38, 0.97), (px + 0.03, yb - 0.12, 0.93), P_["blue"], verts=8, bw=0)
+    C(0.006, (px + 0.09, yb - 0.46, 0.97), (px + 0.03, yb - 0.56, 0.93), P_["blue"], verts=8, bw=0)
+    C(0.013, (px, yb - 0.1, 0.9), (px, yb + 0.02, 0.9), P_["chrome"], g, verts=20)
+    BX(px - 0.15, px + 0.15, yb + 0.02, yb + 0.04, 0.84, 0.98, P_["yellow"], g)
+
+
+def bin_box(x0, x1, y0, y1, m, text):
+    BX(x0, x1, y0, y1, 0.0, 0.02, m)
+    for (a, b, c, d) in ((x0, x1, y0, y0 + 0.02), (x0, x1, y1 - 0.02, y1), (x0, x0 + 0.02, y0, y1), (x1 - 0.02, x1, y0, y1)):
+        BX(a, b, c, d, 0.0, 0.55, m)
+    label(text, ((x0 + x1) / 2, y0 - 0.005, 0.3), 0.07, P_["white"])
+
+
+def sort3():
+    """3-size sorter: parts ride the belt past two pushers; a high photo eye (B1) at the
+    first sees only large parts, a middle one (B2) at the second sees medium ones, and
+    a low one (B3) at the end counts the small parts that drop into the end bin"""
+    L, w = 3.6, 0.5
+    plinth(-0.6, L + 0.8, -1.2, 1.3)
+    belt_machine(L, w)
+    x1, x2, xe = 0.15 + 0.38 * 3.3, 0.15 + 0.66 * 3.3, 0.15 + 1.0 * 3.3
+    # feeder chute
+    for s in (-1, 1):
+        BX(-0.5, 0.15, s * 0.2 - 0.01, s * 0.2 + 0.01, 0.95, 1.1, P_["alu"])
+    BX(-0.5, 0.15, -0.2, 0.2, 0.93, 0.95, P_["steel"])
+    BX(-0.5, -0.45, -0.2, 0.2, 0.0, 0.95, P_["alu"])
+    # bins on the far side, the slides from the belt, and the small-parts bin at the end
+    for x, m, t in ((x1, P_["red"], "L"), (x2, P_["blue"], "M")):
+        bin_box(x - 0.3, x + 0.3, 0.42, 1.0, m, t)
+        for s in (-1, 1):
+            BX(x + s * 0.18 - 0.01, x + s * 0.18 + 0.01, w / 2 + 0.03, 0.42, 0.6, 0.8, P_["alu"])
+    bin_box(L + 0.05, L + 0.6, -0.3, 0.3, P_["green"], "S")
+    BX(L - 0.02, L + 0.2, -0.22, 0.22, 0.7, 0.72, P_["steel"])
+    # photo eyes on posts at three heights, reflectors on the far side
+    for x, z, tag in ((x1 - 0.0, 1.1, "B1"), (x2, 0.98, "B2"), (xe, 0.88, "B3")):
+        xp = x - 0.0
+        BX(xp - 0.02, xp + 0.02, -(w / 2 + 0.14), -(w / 2 + 0.1), 0.0, z, P_["alu"])
+        photo_eye(xp, -(w / 2 + 0.08), z, tag)
+        BX(xp - 0.02, xp + 0.02, w / 2 + 0.06, w / 2 + 0.08, z - 0.06, z + 0.06, P_["red"])
+        BX(xp - 0.02, xp + 0.02, w / 2 + 0.08, w / 2 + 0.12, 0.0, z, P_["alu"])
+        label(tag, (xp, -(w / 2 + 0.15), z + 0.1), 0.05, P_["white"])
+    # the pushers just after their eyes, on the near side
+    yb = -(w / 2 + 0.08)
+    pusher(x1, yb - 0.1, "Y1", "rod1")
+    pusher(x2, yb - 0.1, "Y2", "rod2")
+    # the three parts to clone: small, medium, large (bottom centre at the origin)
+    BX(-0.06, 0.06, -0.06, 0.06, 0.0, 0.08, P_["orange"], "proto_s", bw=0.008)
+    BX(-0.09, 0.09, -0.09, 0.09, 0.0, 0.16, P_["green"], "proto_m", bw=0.01)
+    BX(-0.12, 0.12, -0.12, 0.12, 0.0, 0.3, P_["blue"], "proto_l", bw=0.012)
+    made = nodes({"rod1": (0, 0, 0), "rod2": (0, 0, 0), "proto_s": (0, 0, 0), "proto_m": (0, 0, 0), "proto_l": (0, 0, 0)})
+    made["proto_s"].location = (0.3, 0.0, 0.82)
+    made["proto_m"].location = (0.6, 0.0, 0.82)
+    made["proto_l"].location = (0.9, 0.0, 0.82)
+
+
+def pack2():
+    """filling and packing: the upper belt (M1) carries cans to its end, where they fall
+    into a carton on the lower belt (M2). Photo eye B1 in the fall counts the cans, B2
+    sees a carton in the filling place; a full carton (6) rides out to the roller table"""
+    w = 0.42
+    plinth(-0.7, 5.6, -1.1, 1.2)
+    conveyor(2.4, 0.3, 1.15, leg_xs=[0.12, 1.2])
+    # a portal over the lower belt carries the end of the upper one
+    for y in (-0.38, 0.38):
+        BX(2.2, 2.26, y - 0.03, y + 0.03, 0.0, 1.03, P_["alu"])
+    BX(2.2, 2.26, -0.41, 0.41, 0.98, 1.03, P_["alu"])
+    motor(0.3, -0.3, 0.95, axis="Y", length=0.18, r=0.05)
+    label("M1", (0.3, -0.37, 1.08), 0.06, P_["white"])
+    lamp("M1", (0.55, -0.24, 1.2), (0.1, 1.0, 0.3), r=0.018, base=False)
+    for s in (-1, 1):
+        BX(0.1, 2.38, s * 0.15 - 0.01, s * 0.15 + 0.01, 1.18, 1.22, P_["yellow"])
+    # can hopper at the start
+    BX(-0.55, 0.05, -0.25, 0.25, 1.17, 1.19, P_["stainless"])
+    for x in (-0.5, 0.0):
+        for y in (-0.2, 0.2):
+            BX(x - 0.02, x + 0.02, y - 0.02, y + 0.02, 0.0, 1.17, P_["alu"])
+    for i in range(6):
+        C(0.035, (-0.45 + (i % 3) * 0.17, -0.08 + (i // 3) * 0.16, 1.19), (-0.45 + (i % 3) * 0.17, -0.08 + (i // 3) * 0.16, 1.29), P_["red"], verts=20)
+    # lower belt with the carton magazine and the roller table at its end
+    conveyor(3.4, w, 0.72, legs=4, x0=1.45)
+    motor(4.55, -(w / 2 + 0.1), 0.5, axis="Y", length=0.18, r=0.05)
+    label("M2", (4.55, -(w / 2 + 0.17), 0.62), 0.06, P_["white"])
+    lamp("M2", (4.3, -(w / 2 + 0.1), 0.78), (0.1, 1.0, 0.3), r=0.018, base=False)
+    for s in (-1, 1):
+        BX(1.45, 1.95, s * 0.22, s * 0.24, 0.72, 0.98, P_["blue"])
+    BX(1.45, 1.95, -0.24, 0.24, 0.96, 0.98, P_["blue"])
+    label("CARTONS", (1.7, -0.245, 0.9), 0.045, P_["white"])
+    BX(4.85, 5.5, -0.27, -0.24, 0.62, 0.7, P_["alu"])
+    BX(4.85, 5.5, 0.24, 0.27, 0.62, 0.7, P_["alu"])
+    for i in range(7):
+        x = 4.9 + i * 0.09
+        C(0.02, (x, -0.24, 0.69), (x, 0.24, 0.69), P_["chrome"], verts=16)
+    for x in (4.9, 5.45):
+        for y in (-0.255, 0.255):
+            BX(x - 0.02, x + 0.02, y - 0.02, y + 0.02, 0.0, 0.62, P_["alu"])
+    # photo eye B1 across the fall under the end of the upper belt, B2 at the carton place
+    xf = 2.47
+    BX(xf - 0.02, xf + 0.02, -0.36, -0.32, 0.0, 1.06, P_["alu"])
+    photo_eye(xf, -0.3, 1.02, "B1")
+    BX(xf - 0.02, xf + 0.02, 0.3, 0.32, 0.96, 1.08, P_["red"])
+    BX(xf - 0.02, xf + 0.02, 0.32, 0.36, 0.0, 1.06, P_["alu"])
+    label("B1", (xf, -0.37, 1.12), 0.05, P_["white"])
+    xc = 1.6 + 0.28 * 3.0
+    BX(xc - 0.25, xc - 0.21, -(w / 2 + 0.12), -(w / 2 + 0.08), 0.0, 0.84, P_["alu"])
+    photo_eye(xc - 0.23, -(w / 2 + 0.06), 0.84, "B2")
+    label("B2", (xc - 0.23, -(w / 2 + 0.13), 0.92), 0.05, P_["white"])
+    # the carton and the can to clone (bottom centre at the origin)
+    crate(0, 0, 0, 0.34, 0.26, 0.2, P_["cardboard"], "proto_carton")
+    C(0.032, (0, 0, 0), (0, 0, 0.1), P_["red"], "proto_item", verts=20)
+    C(0.033, (0, 0, 0.07), (0, 0, 0.09), P_["white"], "proto_item", verts=20, bw=0)
+    made = nodes({"proto_carton": (0, 0, 0), "proto_item": (0, 0, 0)})
+    made["proto_carton"].location = (2.0, 0.0, 0.72)
+    made["proto_item"].location = (0.6, 0.0, 1.15)
+
+
 MACHINES = dict(cart=cart, hoist=hoist, lift=lift, sort=sort, press=press, fill=fill, belt=belt, fan=fan, gate=gate,
-                crusher=crusher, crane=crane, oven=oven, mixer=mixer, tank2=tank2, washer=washer, hpress=hpress, line3=line3)
+                crusher=crusher, crane=crane, oven=oven, mixer=mixer, tank2=tank2, washer=washer, hpress=hpress, line3=line3, sort3=sort3, pack2=pack2)
 
 
 def main(keys):

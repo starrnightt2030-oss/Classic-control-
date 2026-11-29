@@ -40,9 +40,12 @@ class Box {
   final int id = ++_ids;
   double s; // position along the belt 0…1 (1 = end stop)
   final bool metal;
+  final int size; // 0 small · 1 medium · 2 large (3-size sorter)
   double dwell = 0, fill = 0;
+  double y = 0; // pushed across the belt 0…1 (1 = in the bin)
+  int items = 0; // products packed in a carton
   bool pressed = false;
-  Box(this.s, {this.metal = false});
+  Box(this.s, {this.metal = false, this.size = 0});
 }
 
 abstract class Plant {
@@ -572,6 +575,131 @@ class Line3Plant extends Plant {
   }
 }
 
+/// 3-size sorter: M1 drives a belt with small, medium and large parts. A high photo
+/// eye B1 at pusher Y1 sees only large parts, a middle one B2 at pusher Y2 sees medium
+/// and large ones, a low one B3 at the end sees every part that reaches the small bin.
+/// A pusher drives a part across the belt; the part leaves the eye's beam as soon as
+/// it is pushed a little, so the pusher must be held out (off-delay timer) to finish
+/// the stroke, or the part is left half-pushed on the belt.
+class Sort3Plant extends Plant {
+  @override
+  String get key => 'sort3';
+  final parts = <Box>[];
+  double ext1 = 0, ext2 = 0;
+  double _feed = 0.8, belt = 0;
+  final _r = math.Random(7);
+  int _next = 0;
+  static const at1 = 0.38, at2 = 0.66, endAt = 1.0;
+  static const _seq = [2, 0, 1, 1, 2, 0, 0, 2, 1, 0, 2, 1];
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    belt += v * 0.1 * dt;
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && parts.where((b) => b.s < 0.14).isEmpty && parts.length < 8) {
+      parts.add(Box(0, size: _seq[_next++ % _seq.length]));
+      _feed = 2.8 + _r.nextDouble() * 0.6;
+    }
+    ext1 = (ext1 + (io.on('Y1') ? 2.6 : -2.2) * dt).clamp(0.0, 1.0).toDouble();
+    ext2 = (ext2 + (io.on('Y2') ? 2.6 : -2.2) * dt).clamp(0.0, 1.0).toDouble();
+    for (final b in [...parts]) {
+      // a pusher plate takes the part in front of it across the belt
+      for (final (at, ext) in [(at1, ext1), (at2, ext2)]) {
+        if ((b.s - at).abs() < 0.05 && ext > b.y) b.y = ext;
+      }
+      if (b.y >= 0.97) {
+        parts.remove(b);
+        final into = (b.s - at1).abs() < 0.06 ? 2 : 1;
+        bump(b.size == into ? (into == 2 ? 'كبيرة فُرزت' : 'متوسطة فُرزت') : 'فُرزت خطأ');
+        continue;
+      }
+      // a part being pushed or stuck half-way does not ride on
+      final pushing = b.y > 0.02 && ((b.s - at1).abs() < 0.05 && ext1 > 0.02 || (b.s - at2).abs() < 0.05 && ext2 > 0.02);
+      if (!pushing) b.s = math.min(endAt + 0.1, b.s + v * 0.1 * dt);
+      if (b.y > 0.02 && !b.pressed && !pushing) {
+        b.pressed = true;
+        bump('دُفعت نصف دفعة');
+      }
+    }
+    final out = parts.where((b) => b.s >= endAt + 0.1).toList();
+    for (final b in out) {
+      parts.remove(b);
+      bump(b.size == 0 && b.y < 0.02 ? 'صغيرة وصلت' : 'وصلت النهاية خطأ');
+    }
+    bool beam(double at, int minSize) => parts.any((b) => b.size >= minSize && b.y < 0.3 && (b.s - at).abs() < 0.035);
+    put(io, 'B1', beam(at1, 2));
+    put(io, 'B2', beam(at2, 1));
+    put(io, 'B3', parts.any((b) => (b.s - endAt).abs() < 0.035));
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (parts.where((b) => b.s < 0.14).isEmpty) parts.add(Box(0, size: (x * 3).floor().clamp(0, 2)));
+  }
+}
+
+/// filling and packing: M1 carries products to the end of the upper belt, where they
+/// fall into a carton on the lower belt (M2). B1 is a photo eye in the fall (one pulse a
+/// product), B2 sees a carton in the filling place. A carton holds six products.
+class Pack2Plant extends Plant {
+  @override
+  String get key => 'pack2';
+  final items = <Box>[]; // on the upper belt; s ≥ 1 = falling (s − 1 = fall time)
+  final cartons = <Box>[];
+  double _feed = 0.3, belt1 = 0, belt2 = 0;
+  static const fillAt = 0.28, fall = 0.45, perCarton = 6;
+  @override
+  void step(double dt, PlantIo io) {
+    final v1 = math.max(0.0, io.motor('M1')), v2 = math.max(0.0, io.motor('M2'));
+    belt1 += v1 * 0.16 * dt;
+    belt2 += v2 * 0.12 * dt;
+    _feed -= dt * (v1 > 0.05 ? 1 : 0);
+    if (_feed <= 0 && items.where((b) => b.s < 0.16).isEmpty) {
+      items.add(Box(0));
+      _feed = 1.5;
+    }
+    // the carton magazine puts an empty carton at the start of the lower belt
+    if (cartons.where((c) => c.s < 0.17).isEmpty && cartons.length < 5) cartons.add(Box(0));
+    for (final b in [...items]) {
+      if (b.s < 1) {
+        b.s = math.min(1.0, b.s + v1 * 0.16 * dt);
+        if (b.s >= 1) b.dwell = 0;
+      } else {
+        b.dwell += dt; // falls on its own, the belt does not hold it
+        if (b.dwell >= fall) {
+          items.remove(b);
+          final c = cartons.where((c) => (c.s - fillAt).abs() < 0.04).firstOrNull;
+          if (c == null) {
+            bump('منتج سقط خارج الكرتونة');
+          } else {
+            c.items++;
+            if (c.items > perCarton) bump('منتج زائد في الكرتونة');
+          }
+        }
+      }
+    }
+    cartons.sort((a, b) => b.s.compareTo(a.s));
+    double front = 99;
+    for (final c in cartons) {
+      c.s = math.min(front - 0.16, c.s + v2 * 0.12 * dt);
+      front = c.s;
+    }
+    final out = cartons.where((c) => c.s >= 1.0).toList();
+    for (final c in out) {
+      cartons.remove(c);
+      bump(c.items == perCarton ? 'كرتونة كاملة' : 'كرتونة غير مضبوطة');
+    }
+    // the beam crosses the fall just above the carton: the pulse comes as the product lands
+    put(io, 'B1', items.any((b) => b.s >= 1 && b.dwell > fall * 0.55));
+    put(io, 'B2', cartons.any((c) => (c.s - fillAt).abs() < 0.03));
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (items.where((b) => b.s < 0.16).isEmpty) items.add(Box(0));
+  }
+}
+
 /// a machine of lib/sim/plant.dart for the panel lab (the schematic machines and the
 /// production-line machines that only run in the lab)
 Plant? makeLabPlant(String? k) => switch (k) {
@@ -585,6 +713,8 @@ Plant? makeLabPlant(String? k) => switch (k) {
       'washer' => WasherPlant(),
       'hpress' => HPressPlant(),
       'line3' => Line3Plant(),
+      'sort3' => Sort3Plant(),
+      'pack2' => Pack2Plant(),
       _ => plantByKey(k)?.make(),
     };
 

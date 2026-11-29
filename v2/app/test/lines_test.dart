@@ -48,8 +48,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(Sprites.load);
 
-  test('15 lines, numbered in order, levels 1–4; every ready line has its circuit and sheet', () {
-    expect(kLines.length, 15);
+  test('the lines are numbered in order, levels 1–4; every ready line has its circuit and sheet', () {
+    expect(kLines.length, greaterThanOrEqualTo(17));
     for (var i = 0; i < kLines.length; i++) {
       expect(kLines[i].n, i + 1);
       expect(kLineLevels.containsKey(kLines[i].level), isTrue);
@@ -268,6 +268,45 @@ void main() {
     l.run(0.5);
     expect(isOn(l, 'K1') || isOn(l, 'K2') || isOn(l, 'K3'), isFalse, reason: 'released: nothing restarts by itself');
   });
+  test('l_sort3: large and medium parts are pushed into their bins, small ones reach the end', () {
+    final c = circuitById('l_sort3')!, l = wiredLine('l_sort3');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == c.tasks.length - 1) press(l, 'S0');
+    });
+    press(l, 'S1');
+    l.run(60);
+    final n = l.plants['W1']!.count;
+    expect(n['فُرزت خطأ'] ?? 0, 0);
+    expect(n['دُفعت نصف دفعة'] ?? 0, 0);
+    expect(n['وصلت النهاية خطأ'] ?? 0, 0);
+    expect((n['كبيرة فُرزت'] ?? 0) + (n['متوسطة فُرزت'] ?? 0), greaterThanOrEqualTo(4));
+  });
+
+  test('l_sort3 without the off-delay hold: the pusher leaves the part half-pushed', () {
+    final l = wiredLine('l_sort3');
+    l['KT1'].p['T'] = 0.0;
+    l['KT1'].p['mode'] = 'on'; // a plain relay action: the valve follows the eye
+    press(l, 'S1');
+    l.run(25);
+    expect(l.plants['W1']!.count['دُفعت نصف دفعة'] ?? 0, greaterThan(0));
+  });
+
+  test('l_pack2: six products fill each carton, then the carton belt moves the next one in', () {
+    final c = circuitById('l_pack2')!, l = wiredLine('l_pack2');
+    checkTasks(l, c, (i) {
+      if (i == 1) press(l, 'S1');
+      if (i == c.tasks.length - 1) press(l, 'S0');
+    });
+    press(l, 'S1');
+    l.run(120);
+    final n = l.plants['W1']!.count;
+    expect(n['كرتونة كاملة'] ?? 0, greaterThanOrEqualTo(3));
+    expect(n['كرتونة غير مضبوطة'] ?? 0, 0);
+    expect(n['منتج سقط خارج الكرتونة'] ?? 0, 0);
+    expect(n['منتج زائد في الكرتونة'] ?? 0, 0);
+  });
+
   test('the fan turns visibly: well under the frame-rate aliasing limit', () {
     final l = wiredLine('l_fan');
     press(l, 'S11');
@@ -302,8 +341,8 @@ void main() {
   });
   test('every line machine moves on the bench when its motors and coils are on', () {
     String look(MachineLook m) => '${m.x.toStringAsFixed(3)} ${m.y.toStringAsFixed(3)} ${m.z.toStringAsFixed(3)} ${m.angle.toStringAsFixed(1)} '
-        '${m.heat.toStringAsFixed(3)} ${m.ext.toStringAsFixed(3)} ${m.boxes} ${m.bottles} ${m.lamps}';
-    for (final k in const ['belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'fill', 'sort', 'tank2', 'washer', 'hpress', 'line3', 'press']) {
+        '${m.heat.toStringAsFixed(3)} ${m.ext.toStringAsFixed(3)} ${m.ext2.toStringAsFixed(3)} ${m.boxes} ${m.bottles} ${m.parts} ${m.items} ${m.cartons} ${m.lamps}';
+    for (final k in const ['belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'fill', 'sort', 'tank2', 'washer', 'hpress', 'line3', 'press', 'sort3', 'pack2']) {
       final p = makeLabPlant(k)!;
       for (final coils in const [<String>{}, {'Y1', 'E1'}, {'Y2'}, {'Y3'}]) {
         final io = _AllOn(coils);

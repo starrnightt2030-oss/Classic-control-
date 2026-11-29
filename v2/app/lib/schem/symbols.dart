@@ -106,7 +106,7 @@ const kSymCategories = <(String, int, List<String>)>[
   ('المؤقتات', 0xFF3D8BFF, ['coil_kt', 'coil_kto', 'tno', 'tnc']),
   ('العدادات', 0xFF2EC4B6, ['coil_cnt', 'coil_cntr', 'cno', 'cnc']),
   ('أوامر التشغيل', 0xFFB07CFF, ['pb_no', 'pb_nc', 'estop', 'sel', 'ls_no', 'ls_nc']),
-  ('الحساسات', 0xFFFFC14D, ['prox_ind', 'prox_cap', 'photo', 'float_no', 'float_nc', 'press_no', 'thermo_nc', 'reed_no']),
+  ('الحساسات', 0xFFFFC14D, ['prox_ind', 'prox_cap', 'photo', 'float_no', 'float_nc', 'press_no', 'thermo_nc', 'reed_no', 'photo_no', 'photo_nc']),
   ('الأحمال', 0xFFC9A27E, ['lamp', 'bz', 'horn', 'yv', 'heat', 'motor1', 'motor3', 'motor6']),
   ('التوصيل', 0xFF9AA6B8, ['tb']),
 ];
@@ -253,6 +253,12 @@ final Map<String, SymDef> kSyms = {
     const SymDef(
         key: 'reed_no', nameAr: 'حساس مغناطيسي (ريد) لبستم', category: 'الحساسات', prefix: 'B', w: 2, h: 4,
         pins: [SymPin('23', 1, 0, '23'), SymPin('24', 1, 4, '24')], role: SymRole.device, engine: 'ls', kind: 'NO', shared: true),
+    const SymDef(
+        key: 'photo_no', nameAr: 'فوتوسل بخرج ريليه: نقطة مفتوحة', category: 'الحساسات', prefix: 'B', w: 2, h: 4,
+        pins: [SymPin('23', 1, 0, '23'), SymPin('24', 1, 4, '24')], role: SymRole.device, engine: 'ls', kind: 'NO', shared: true),
+    const SymDef(
+        key: 'photo_nc', nameAr: 'فوتوسل بخرج ريليه: نقطة مغلقة', category: 'الحساسات', prefix: 'B', w: 2, h: 4,
+        pins: [SymPin('11', 1, 0, '11'), SymPin('12', 1, 4, '12')], role: SymRole.device, engine: 'ls', kind: 'NC', shared: true),
     // ---- loads
     const SymDef(
         key: 'bz', nameAr: 'جرس (بازر)', category: 'الأحمال', prefix: 'P', w: 2, h: 4, pins: [SymPin('X1', 1, 0, 'X1'), SymPin('X2', 1, 4, 'X2')], role: SymRole.device, engine: 'lamp',
@@ -739,6 +745,8 @@ void paintSymbol(Canvas c, SymDef d,
     case 'press_no':
     case 'thermo_nc':
     case 'reed_no':
+    case 'photo_no':
+    case 'photo_nc':
       final no = d.key == 'pb_no' || d.key == 'sel' || d.kind == 'NO';
       final closed = look?.closed ?? !no;
       contact(1, no, closed);
@@ -758,6 +766,17 @@ void paintSymbol(Canvas c, SymDef d,
         c.drawRect(r, Paint()..color = Colors.white);
         c.drawRect(r, pen);
         text('t°', r.center, size: 8.5, bold: true, align: TextAlign.center);
+      } else if (d.key.startsWith('photo_')) {
+        // light barrier: a box with the light arrows falling on it
+        final r = Rect.fromLTRB(-0.9 * g, (m.dy - 0.3) * g, -0.1 * g, (m.dy + 0.3) * g);
+        c.drawRect(r, Paint()..color = const Color(0xFFFFF4D6));
+        c.drawRect(r, pen..strokeWidth = 1.4);
+        for (final dx in [-0.72, -0.45]) {
+          l(dx - 0.18, m.dy - 0.75, dx, m.dy - 0.38);
+          l(dx, m.dy - 0.38, dx - 0.12, m.dy - 0.44);
+          l(dx, m.dy - 0.38, dx + 0.02, m.dy - 0.5);
+        }
+        pen.strokeWidth = 2;
       } else if (d.key == 'reed_no') {
         final r = Rect.fromLTRB(-0.9 * g, (m.dy - 0.24) * g, -0.1 * g, (m.dy + 0.24) * g);
         c.drawRect(r, Paint()..color = const Color(0xFFFFE0E0));
@@ -787,7 +806,7 @@ void paintSymbol(Canvas c, SymDef d,
           ..lineTo(-0.3 * g, (m.dy + 0.4) * g);
         c.drawPath(pth, pen);
       }
-      tagText(x: d.key.startsWith('float') || d.key == 'thermo_nc' || d.key == 'reed_no' ? -1.05 : -0.7);
+      tagText(x: d.key.startsWith('float') || d.key.startsWith('photo_') || d.key == 'thermo_nc' || d.key == 'reed_no' ? -1.05 : -0.7);
       pinLabels();
     case 'coil_kc':
     case 'coil_ka':

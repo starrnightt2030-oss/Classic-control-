@@ -782,6 +782,8 @@ class MachinePainter extends CustomPainter {
       'washer' => ['الباب مقفول'],
       'hpress' => ['ذراع فوق', 'ضغط وصل'],
       'line3' => ['كرتونة خرجت'],
+      'sort3' => ['فوتوسل عالٍ', 'فوتوسل متوسط', 'فوتوسل النهاية'],
+      'pack2' => ['عدّ المنتج', 'كرتونة في مكانها'],
       _ => ['يسار', 'يمين'],
     };
     // the plant machines name their sensors B1…Bn, as in the schematic exercises
@@ -801,6 +803,8 @@ class MachinePainter extends CustomPainter {
         'E1' => 'سخانات',
         'Y1' when kind == 'hpress' => 'نزول',
         'Y2' when kind == 'hpress' => 'طلوع',
+        'Y1' when kind == 'sort3' => 'بستم الكبير',
+        'Y2' when kind == 'sort3' => 'بستم المتوسط',
         'Y1' when kind == 'washer' => 'غسيل',
         'Y2' when kind == 'washer' => 'شطف',
         'Y3' when kind == 'washer' => 'تنشيف',

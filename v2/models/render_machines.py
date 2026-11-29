@@ -50,6 +50,8 @@ LAYERS = {
     "washer": {"wash": ["wash"], "rinse": ["rinse"], "air": ["air"]},
     "hpress": {"ram": ["ram"]},
     "line3": {"box": ["proto_box"]},
+    "sort3": {"rod1": ["rod1"], "rod2": ["rod2"], "parts": ["proto_s"], "partm": ["proto_m"], "partl": ["proto_l"]},
+    "pack2": {"carton": ["proto_carton"], "item": ["proto_item"]},
 }
 # layers that are one node turned: prefix → (node, axis, degrees per frame)
 ROT = {"blades": ("blades", 1, 15), "fly": ("fly", 1, 10), "fan": ("fan", 2, 15), "hook": ("hook", 2, 30)}
@@ -72,6 +74,8 @@ MOVING = {
     "washer": ["wash", "rinse", "air"],
     "hpress": ["ram"],
     "line3": ["proto_box"],
+    "sort3": ["rod1", "rod2", "proto_s", "proto_m", "proto_l"],
+    "pack2": ["proto_carton", "proto_item"],
 }
 
 
@@ -282,7 +286,7 @@ def render_machine(kind):
     for n, o in N.items():
         if n.startswith("lamp_"):
             out["lamps"][n[5:]] = px(o.matrix_world @ Vector(o.bound_box[0]).lerp(Vector(o.bound_box[6]), 0.5))
-        if n in ("cart", "hook", "rope", "rope_car", "car", "cw", "rod", "ram", "proto_metal", "proto_plastic", "proto_bottle", "proto_liquid", "stream", "drum", "sheave", "proto_box", "leaf", "blades", "bridge", "trolley", "water", "fly", "fan", "glow"):
+        if n in ("cart", "hook", "rope", "rope_car", "car", "cw", "rod", "ram", "proto_metal", "proto_plastic", "proto_bottle", "proto_liquid", "stream", "drum", "sheave", "proto_box", "proto_s", "proto_m", "proto_l", "rod1", "rod2", "proto_carton", "proto_item", "leaf", "blades", "bridge", "trolley", "water", "fly", "fan", "glow"):
             out["points"][n] = [round(v, 4) for v in o.matrix_world.translation]
     if "water" in N:
         wlo, whi = world_bounds(tree(N["water"]))

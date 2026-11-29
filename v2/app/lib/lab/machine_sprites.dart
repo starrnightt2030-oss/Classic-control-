@@ -3,6 +3,7 @@
 // with the projection the renderer saved. Used on the panel lab's bench and as the
 // flat view of the schematic's machine panel.
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -43,7 +44,7 @@ class MachineSprites {
 
   static Future<MachineSprite?> load(String kind) => _loading[kind] ??= _load(kind);
 
-  static Future<void> loadAll() => Future.wait([for (final k in const ['cart', 'hoist', 'lift', 'sort', 'press', 'fill', 'belt', 'fan', 'gate', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3']) load(k)]);
+  static Future<void> loadAll() => Future.wait([for (final k in const ['cart', 'hoist', 'lift', 'sort', 'press', 'fill', 'belt', 'fan', 'gate', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2']) load(k)]);
 
   static Future<MachineSprite?> _load(String kind) async {
     try {
@@ -107,6 +108,8 @@ const kLocalPanel = <String, List<(String, String, bool)>>{
   'washer': [('start', 'بدء', true), ('stop', 'إيقاف', false)],
   'hpress': [('S1', 'طلمبة', true), ('S2', 'كبس', true), ('stop', 'إيقاف', false)],
   'line3': [('start', 'تشغيل', true), ('stop', 'إيقاف', false), ('S00', 'طوارئ', false)],
+  'sort3': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'pack2': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
   'gate': [('S1', 'فتح', true), ('S2', 'قفل', true), ('stop', 'إيقاف', false)],
   'crane': [('S1', 'رفع', true), ('S2', 'تنزيل', true), ('S3', 'يمين', true), ('S4', 'شمال', true), ('S5', 'قدام', true), ('S6', 'ورا', true)],
 };
@@ -147,8 +150,27 @@ class MachineLook {
   final List<(double, double)> bottles; // fill: position, level
   final bool stream;
   final Map<String, bool> lamps;
+  final double ext2; // 3-size sorter: second pusher
+  final List<(double, int, double)> parts; // 3-size sorter: position, size 0–2, pushed 0–1
+  final List<(double, double)> items; // packing: position on the upper belt (≥ 1 falling), fall 0–1
+  final List<(double, int)> cartons; // packing: position on the lower belt, products inside
   const MachineLook(
-      {this.x = 0, this.z = 0, this.door = 1, this.ext = 0, this.angle = 0, this.y = 0, this.heat = 0, this.part = 0, this.boxes = const [], this.bottles = const [], this.stream = false, this.lamps = const {}});
+      {this.x = 0,
+      this.z = 0,
+      this.door = 1,
+      this.ext = 0,
+      this.angle = 0,
+      this.y = 0,
+      this.heat = 0,
+      this.part = 0,
+      this.boxes = const [],
+      this.bottles = const [],
+      this.stream = false,
+      this.lamps = const {},
+      this.ext2 = 0,
+      this.parts = const [],
+      this.items = const [],
+      this.cartons = const []});
 
   static MachineLook ofPlant(Plant p, PlantIo? io) {
     bool on(String t) => io != null && io.has(t) && io.on(t);
@@ -178,6 +200,11 @@ class MachineLook {
       WasherPlant _ => MachineLook(lamps: lamps(['B1'], v: ['Y1', 'Y2', 'Y3'])),
       HPressPlant k => MachineLook(z: k.z, lamps: lamps(['B1', 'B2'], v: ['Y1', 'Y2'])),
       Line3Plant k => MachineLook(boxes: [for (final b in k.boxes) (b.s, false)], lamps: lamps(['B1'], m: ['M1', 'M2', 'M3'])),
+      Sort3Plant k => MachineLook(ext: k.ext1, ext2: k.ext2, parts: [for (final b in k.parts) (b.s, b.size, b.y)], lamps: lamps(['B1', 'B2', 'B3'], v: ['Y1', 'Y2'], m: ['M1'])),
+      Pack2Plant k => MachineLook(
+          items: [for (final b in k.items) (b.s, b.s >= 1 ? (b.dwell / Pack2Plant.fall).clamp(0.0, 1.0).toDouble() : 0.0)],
+          cartons: [for (final c in k.cartons) (c.s, c.items)],
+          lamps: lamps(['B1', 'B2'], m: ['M1', 'M2'])),
       _ => const MachineLook(),
     };
   }
@@ -304,6 +331,37 @@ class MachineSpritePainter extends CustomPainter {
         if (p0 != null) {
           for (final pos in [for (final b in l.boxes) b.$1]..sort()) {
             _layer(c, 'box', s.dpx(0.3 + pos * 1.6 - p0[0], 0, 0));
+          }
+        }
+      case 'sort3':
+        // the far parts first; a pushed part slides across the belt towards its bin
+        final at = s.points['proto_s'];
+        for (final (pos, sz, y) in [...l.parts]..sort((a, b) => b.$3.compareTo(a.$3))) {
+          final p0 = s.points['proto_${const ['s', 'm', 'l'][sz]}'];
+          if (p0 == null || at == null) continue;
+          _layer(c, 'part${const ['s', 'm', 'l'][sz]}', s.dpx(0.15 + pos * 3.3 - p0[0], y * 0.62, 0));
+        }
+        _layer(c, 'rod1', s.dpx(0, l.ext * 0.62, 0));
+        _layer(c, 'rod2', s.dpx(0, l.ext2 * 0.62, 0));
+      case 'pack2':
+        final pc = s.points['proto_carton'], pi = s.points['proto_item'];
+        if (pc != null) {
+          for (final (pos, n) in l.cartons) {
+            final at = s.dpx(1.6 + pos * 3.0 - pc[0], 0, 0);
+            _layer(c, 'carton', at);
+            // products inside: two rows of three
+            if (pi != null) {
+              for (var i = 0; i < n && i < 9; i++) {
+                _layer(c, 'item', at + s.dpx(pc[0] - pi[0] - 0.09 + (i % 3) * 0.09, (i ~/ 3 % 2) * 0.1 - 0.05, pc[2] - pi[2] + 0.02 + (i ~/ 6) * 0.06));
+              }
+            }
+          }
+        }
+        if (pi != null) {
+          for (final (pos, fall) in l.items) {
+            // along the upper belt, then down into the carton under its end
+            final x = 0.1 + math.min(pos, 1.0) * 2.25 + fall * 0.12;
+            _layer(c, 'item', s.dpx(x - pi[0], 0, -fall * fall * 0.4));
           }
         }
       case 'press':

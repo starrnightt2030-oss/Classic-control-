@@ -347,8 +347,9 @@ class Wire {
 bool supLive(Comp c) => c.p['sw'] != true || c.s.on;
 
 int machSwitches(String? kind) => switch (kind) {
-      'lift' || 'press' => 3,
+      'lift' || 'press' || 'sort3' => 3,
       'sort' => 4,
+      'pack2' => 2,
       'crane' => 6,
       'belt' || 'oven' || 'mixer' || 'washer' || 'line3' => 1,
       'fan' || 'crusher' => 0,
@@ -356,13 +357,13 @@ int machSwitches(String? kind) => switch (kind) {
     };
 
 /// machines of lib/sim/plant.dart that run in the panel lab (the others are drawn by the lab itself)
-const kLabPlants = {'sort', 'press', 'fill', 'belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3'};
+const kLabPlants = {'sort', 'press', 'fill', 'belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2'};
 
 /// the machine's coils (valves, heater contactor): tag and its two terminals
 List<(String, String, String)> machCoils(String? kind) => switch (kind) {
       'sort' || 'press' || 'fill' => const [('Y1', 'A1', 'A2')],
       'oven' => const [('E1', 'A1', 'A2')],
-      'hpress' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4')],
+      'hpress' || 'sort3' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4')],
       'washer' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4'), ('Y3', 'A5', 'A6')],
       _ => const [],
     };

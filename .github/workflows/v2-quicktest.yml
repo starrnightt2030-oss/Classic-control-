@@ -1,0 +1,35 @@
+name: v2 quick tests (scratch branches)
+
+# Push to a branch named qt/<anything> to run only the tests listed in
+# v2/app/tool/quick_tests.txt (one path per line), without building the app.
+on:
+  push:
+    branches: ['qt/**']
+
+concurrency:
+  group: v2-quick-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2/app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - name: Sync shared assets
+        run: |
+          python3 tool/sync_assets.py
+          python3 tool/pack_manifest.py app
+      - run: flutter pub get
+      - name: Tests
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test $(grep -v '^#' tool/quick_tests.txt | xargs) 2>&1 | tee test.txt

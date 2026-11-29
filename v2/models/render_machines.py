@@ -52,9 +52,20 @@ LAYERS = {
     "line3": {"box": ["proto_box"]},
     "sort3": {"rod1": ["rod1"], "rod2": ["rod2"], "parts": ["proto_s"], "partm": ["proto_m"], "partl": ["proto_l"]},
     "pack2": {"carton": ["proto_carton"], "item": ["proto_item"]},
+    "cutter": {"knife": ["knife"], "strip": ["strip"], "piece": ["proto_piece"]},
+    "punch": {"ram": ["ram"], "hole": ["proto_hole"]},
+    "shutter": {"curtain": ["curtain"], "car": ["car"]},
+    "traffic": {"car_a": ["car_a"], "car_b": ["car_b"]},
+    "chem": {"liquid": ["liquid"], **{"agit%d" % i: ["agit"] for i in range(6)}},   # 0°, 15° … 75°
+    "comp": {"fly%d" % i: ["fly"] for i in range(6)},       # 0°, 10° … 50° (six spokes)
+    "parking": {"arm0": ["arm"], "arm1": ["arm"], "arm2": ["arm"], "car": ["car"]},
+    "tunnel": {"glow": ["glow"], "hood": ["hood"], "tray": ["proto_tray"], "baked": ["proto_baked"], **{"tfan%d" % i: ["fan"] for i in range(6)}},
+    "bottle3": {"head": ["head"], "bottle": ["proto_bottle"], "liquid": ["proto_liquid"], "cap": ["proto_cap"], "label": ["proto_label"]},
+    "incline": {"sack": ["proto_sack"], **{"cam%d" % i: ["cam"] for i in range(6)}},   # 0°, 30° … 150° (two lobes)
 }
 # layers that are one node turned: prefix → (node, axis, degrees per frame)
-ROT = {"blades": ("blades", 1, 15), "fly": ("fly", 1, 10), "fan": ("fan", 2, 15), "hook": ("hook", 2, 30)}
+ROT = {"blades": ("blades", 1, 15), "fly": ("fly", 1, 10), "fan": ("fan", 2, 15), "hook": ("hook", 2, 30),
+       "agit": ("agit", 2, 15), "arm": ("arm", 1, -42), "tfan": ("fan", 2, 15), "cam": ("cam", 1, 30)}
 # never in the still layer (moving, or drawn by the lab: ropes)
 MOVING = {
     "cart": ["cart"],
@@ -76,6 +87,16 @@ MOVING = {
     "line3": ["proto_box"],
     "sort3": ["rod1", "rod2", "proto_s", "proto_m", "proto_l"],
     "pack2": ["proto_carton", "proto_item"],
+    "cutter": ["knife", "strip", "proto_piece"],
+    "punch": ["ram", "proto_hole"],
+    "shutter": ["curtain", "car"],
+    "traffic": ["car_a", "car_b"],
+    "chem": ["liquid", "agit"],
+    "comp": ["fly"],
+    "parking": ["arm", "car"],
+    "tunnel": ["glow", "hood", "fan", "proto_tray", "proto_baked"],
+    "bottle3": ["head", "proto_bottle", "proto_liquid", "proto_cap", "proto_label"],
+    "incline": ["proto_sack", "cam"],
 }
 
 
@@ -288,6 +309,14 @@ def render_machine(kind):
             out["lamps"][n[5:]] = px(o.matrix_world @ Vector(o.bound_box[0]).lerp(Vector(o.bound_box[6]), 0.5))
         if n in ("cart", "hook", "rope", "rope_car", "car", "cw", "rod", "ram", "proto_metal", "proto_plastic", "proto_bottle", "proto_liquid", "stream", "drum", "sheave", "proto_box", "proto_s", "proto_m", "proto_l", "rod1", "rod2", "proto_carton", "proto_item", "leaf", "blades", "bridge", "trolley", "water", "fly", "fan", "glow"):
             out["points"][n] = [round(v, 4) for v in o.matrix_world.translation]
+    for n, o in N.items():
+        # marker empties, and the box of every moving node (for clipping a level)
+        if n.startswith("pt_") or n.startswith("proto_") or n in MOVING[kind]:
+            out["points"][n] = [round(v, 4) for v in o.matrix_world.translation]
+        if n in MOVING[kind] and kind in ("chem", "shutter", "bottle3", "tunnel"):
+            blo, bhi = world_bounds(tree(o))
+            out["points"][n + "_lo"] = [round(v, 4) for v in blo]
+            out["points"][n + "_hi"] = [round(v, 4) for v in bhi]
     if "water" in N:
         wlo, whi = world_bounds(tree(N["water"]))
         out["points"]["water_lo"] = [round(v, 4) for v in wlo]

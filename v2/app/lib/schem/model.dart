@@ -370,7 +370,7 @@ class SchemDoc {
       if (s.sym == 'coil_ka') name = 'مرحّل مساعد';
       if (s.sym == 'coil_kt' || s.sym == 'coil_kto') name = 'مؤقت زمني';
       if (s.sym == 'ol3') name = 'أوفرلود حراري';
-      if (s.sym == 'coil_cnt' || s.sym == 'coil_cntr') name = 'عداد نبضات';
+      if (s.sym.startsWith('coil_cnt')) name = 'عداد نبضات';
       final aux = syms.where((o) => o.tag == s.tag && o.d.role == SymRole.contact).length;
       var sp = spec(kc ? syms.firstWhere((o) => o.tag == s.tag && o.sym == 'coil_kc', orElse: () => s) : s);
       if (aux > 0) sp = '$sp${sp.isEmpty ? '' : ' · '}$aux تلامس مساعد';

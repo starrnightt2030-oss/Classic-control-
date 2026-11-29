@@ -194,11 +194,15 @@ final Map<String, CompType> kTypes = {
       key: 'aux', nameAr: 'بلوك مساعد', w: 80, h: 60,
       terms: (_) => _t(const [Term('53', 0, 0, 't'), Term('61', 0, 0, 't'), Term('71', 0, 0, 't'), Term('83', 0, 0, 't'), Term('54', 0, 0, 'b'), Term('62', 0, 0, 'b'), Term('72', 0, 0, 'b'), Term('84', 0, 0, 'b')]),
       links: (c) => c.s.on ? [['53', '54'], ['83', '84']] : [['61', '62'], ['71', '72']]),
-  // pulse counter: every rising edge on A1-A2 counts one; voltage on R (against the
-  // common A2) resets to zero. Contact 15-18 closes (15-16 opens) once the count reaches N.
+  // up / down pulse counter: every rising edge on A1-A2 counts one up, on D (against the
+  // common A2) one down; voltage on R resets to zero. Contact 15-18 closes (15-16 opens)
+  // while the count is at N or above.
   'counter': CompType(
       key: 'counter', nameAr: 'عداد نبضات', w: 78, h: 150, coil: const ['A1', 'A2'], rated: (_) => 230, wide: true,
-      terms: (_) => _t(const [Term('A1', 18, 12, 't'), Term('R', 40, 12, 't'), Term('15', 62, 12, 't'), Term('A2', 14, 138, 'b'), Term('16', 39, 138, 'b'), Term('18', 64, 138, 'b')]),
+      terms: (_) => _t(const [
+            Term('A1', 18, 12, 't'), Term('R', 40, 12, 't'), Term('15', 62, 12, 't'), Term('D', 40, 2, 't'),
+            Term('A2', 14, 138, 'b'), Term('16', 39, 138, 'b'), Term('18', 64, 138, 'b'),
+          ]),
       links: (c) => c.s.sw ? [['15', '18']] : [['15', '16']]),
   'tsd': CompType(
       key: 'tsd', nameAr: 'مؤقت ستار دلتا', w: 80, h: 120, coil: const ['A1', 'A2'], rated: (_) => 230, wide: true,
@@ -252,7 +256,7 @@ class CompState {
   double el = 0;
   // counter
   int cnt = 0;
-  bool rst = false;
+  bool rst = false, dn = false;
   // overload
   double heat = 0, current = 0;
   // stations
@@ -347,9 +351,11 @@ class Wire {
 bool supLive(Comp c) => c.p['sw'] != true || c.s.on;
 
 int machSwitches(String? kind) => switch (kind) {
-      'lift' || 'press' || 'sort3' => 3,
+      'lift' || 'press' || 'sort3' || 'shutter' || 'parking' => 3,
       'sort' => 4,
-      'pack2' => 2,
+      'pack2' || 'cutter' || 'punch' || 'chem' => 2,
+      'comp' || 'tunnel' || 'bottle3' || 'incline' => 1,
+      'traffic' => 0,
       'crane' => 6,
       'belt' || 'oven' || 'mixer' || 'washer' || 'line3' => 1,
       'fan' || 'crusher' => 0,
@@ -357,14 +363,16 @@ int machSwitches(String? kind) => switch (kind) {
     };
 
 /// machines of lib/sim/plant.dart that run in the panel lab (the others are drawn by the lab itself)
-const kLabPlants = {'sort', 'press', 'fill', 'belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2'};
+const kLabPlants = {'sort', 'press', 'fill', 'belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2', 'cutter', 'punch', 'shutter', 'traffic', 'chem', 'comp', 'parking', 'tunnel', 'bottle3', 'incline'};
 
 /// the machine's coils (valves, heater contactor): tag and its two terminals
 List<(String, String, String)> machCoils(String? kind) => switch (kind) {
-      'sort' || 'press' || 'fill' => const [('Y1', 'A1', 'A2')],
-      'oven' => const [('E1', 'A1', 'A2')],
-      'hpress' || 'sort3' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4')],
-      'washer' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4'), ('Y3', 'A5', 'A6')],
+      'sort' || 'press' || 'fill' || 'cutter' || 'comp' || 'parking' => const [('Y1', 'A1', 'A2')],
+      'oven' || 'tunnel' => const [('E1', 'A1', 'A2')],
+      'incline' => const [('P1', 'A1', 'A2')],
+      'hpress' || 'sort3' || 'punch' || 'chem' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4')],
+      'washer' || 'bottle3' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4'), ('Y3', 'A5', 'A6')],
+      'traffic' => const [('R1', 'A1', 'A2'), ('Y1', 'A3', 'A4'), ('G1', 'A5', 'A6'), ('R2', 'A7', 'A8'), ('Y2', 'A9', 'A10'), ('G2', 'A11', 'A12')],
       _ => const [],
     };
 
@@ -798,6 +806,14 @@ class Lab {
         if (rst != c.s.rst) {
           c.s.rst = rst;
           if (rst && c.s.cnt != 0) emit(SimEvent('cnt', c.id, {'n': 0}));
+        }
+        final dn = !c.s.dead && n.vAcross('${c.id}.D', '${c.id}.A2') >= coilWindow(c)[0];
+        if (dn != c.s.dn) {
+          c.s.dn = dn;
+          if (dn && !rst && c.s.cnt > 0) {
+            c.s.cnt--;
+            emit(SimEvent('cnt', c.id, {'n': c.s.cnt}));
+          }
         }
         if (rst) c.s.cnt = 0;
         final sw = c.s.cnt >= c.num_('N').round();

@@ -37,10 +37,10 @@ Lab wiredLine(String id) {
 }
 
 /// run the circuit's tasks in order, driving it with [drive] between checks
-void checkTasks(Lab l, Circuit c, void Function(int i) drive) {
+void checkTasks(Lab l, Circuit c, void Function(int i) drive, {double timeout = 30}) {
   for (var i = 0; i < c.tasks.length; i++) {
     drive(i);
-    expect(until(l, () => c.tasks[i].done(l)), isTrue, reason: '${c.id} task ${i + 1}: ${c.tasks[i].text}');
+    expect(until(l, () => c.tasks[i].done(l), timeout: timeout), isTrue, reason: '${c.id} task ${i + 1}: ${c.tasks[i].text}');
   }
 }
 
@@ -49,7 +49,7 @@ void main() {
   setUpAll(Sprites.load);
 
   test('the lines are numbered in order, levels 1–4; every ready line has its circuit and sheet', () {
-    expect(kLines.length, greaterThanOrEqualTo(17));
+    expect(kLines.length, 27);
     for (var i = 0; i < kLines.length; i++) {
       expect(kLines[i].n, i + 1);
       expect(kLineLevels.containsKey(kLines[i].level), isTrue);
@@ -307,6 +307,107 @@ void main() {
     expect(n['منتج زائد في الكرتونة'] ?? 0, 0);
   });
 
+  group('the ten added lines run their tasks with the reference wiring', () {
+    Map<String, int> n(Lab l) => l.plants['W1']!.count;
+    test('l_cutter: pieces cut at the stop, the batch counter stops the machine', () {
+      final c = circuitById('l_cutter')!, l = wiredLine('l_cutter');
+      checkTasks(l, c, (i) {
+        if (i == 1 || i == 5) press(l, 'S1');
+        if (i == 4) press(l, 'S2');
+      }, timeout: 60);
+      expect(n(l)['قطع قصيرة'] ?? 0, 0);
+      expect(n(l)['الشريط تجاوز المصد'] ?? 0, 0);
+    });
+    test('l_punch: strokes repeat, stop at the count with the ram up', () {
+      final c = circuitById('l_punch')!, l = wiredLine('l_punch');
+      checkTasks(l, c, (i) {
+        if (i == 1 || i == 4) press(l, 'S1');
+        if (i == 3) press(l, 'S2');
+      });
+      expect(n(l)['ثقوب'], greaterThanOrEqualTo(4));
+    });
+    test('l_shutter: opens, closes by the timer, the light barrier reverses it', () {
+      final c = circuitById('l_shutter')!, l = wiredLine('l_shutter');
+      final p = () => l.plants['W1']! as ShutterPlant;
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+        if (i == 3) {
+          l.run(1.5);
+          p().car = true;
+        }
+        if (i == 4) p().car = false;
+      });
+      expect(n(l)['الباب نزل على السيارة'] ?? 0, 0);
+      expect(isOn(l, 'K1') && isOn(l, 'K2'), isFalse);
+    });
+    test('l_traffic: the four phases follow each other and repeat, never two greens', () {
+      final c = circuitById('l_traffic')!, l = wiredLine('l_traffic');
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+      });
+      l.run(40);
+      expect(n(l)['خطر تصادم'] ?? 0, 0);
+      expect(n(l)['لمبتان معًا في إشارة واحدة'] ?? 0, 0);
+    });
+    test('l_chem: fill, mix for the set time, drain; the batch ends by itself', () {
+      final c = circuitById('l_chem')!, l = wiredLine('l_chem');
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+      });
+      expect(n(l)['الخزان فاض'] ?? 0, 0);
+      expect(n(l)['الخلاط دار والخزان فارغ'] ?? 0, 0);
+    });
+    test('l_comp: star with the unloader, delta, stops at cut-out, restarts at cut-in', () {
+      final c = circuitById('l_comp')!, l = wiredLine('l_comp');
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+      });
+      expect(n(l)['بدء بحمل'] ?? 0, 0);
+      expect(n(l)['صمام الأمان نفّس'] ?? 0, 0);
+    });
+    test('l_parking: counts in and out, «full» stops the barrier', () {
+      final c = circuitById('l_parking')!, l = wiredLine('l_parking');
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+      }, timeout: 150);
+      expect(l['KC1'].s.cnt, lessThanOrEqualTo(5));
+      expect(n(l)['دخلت والجراج كامل'] ?? 0, 0);
+      expect(n(l)['الذراع نزل على السيارة'] ?? 0, 0);
+    });
+    test('l_tunnel: heats with the fan, the belt starts hot, trays come out baked', () {
+      final c = circuitById('l_tunnel')!, l = wiredLine('l_tunnel');
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+        if (i == 4) press(l, 'S0');
+      }, timeout: 60);
+      expect(n(l)['صواني غير ناضجة'] ?? 0, 0);
+      expect(n(l)['سخانات بلا مروحة'] ?? 0, 0);
+    });
+    test('l_bottle3: each stop fills, caps and labels; six steps fill a crate', () {
+      final c = circuitById('l_bottle3')!, l = wiredLine('l_bottle3');
+      checkTasks(l, c, (i) {
+        if (i == 1) press(l, 'S1');
+        if (i == 5) press(l, 'S2');
+      }, timeout: 60);
+      expect(n(l)['زجاجات ناقصة'] ?? 0, 0);
+      expect(n(l)['محطة التعبئة عملت بلا زجاجة'] ?? 0, 0);
+      expect(n(l)['محطة عملت والسير يتحرك'] ?? 0, 0);
+    });
+    test('l_incline: a jam trips the watch, the siren sounds until reset', () {
+      final c = circuitById('l_incline')!, l = wiredLine('l_incline');
+      final p = () => l.plants['W1']! as InclinePlant;
+      checkTasks(l, c, (i) {
+        if (i == 1 || i == 5) press(l, 'S1');
+        if (i == 3) p().jam = true;
+        if (i == 4) {
+          p().jam = false;
+          press(l, 'S2');
+        }
+      });
+      expect(n(l)['الموتور احترق من الانحشار'] ?? 0, 0);
+    });
+  });
+
   test('the fan turns visibly: well under the frame-rate aliasing limit', () {
     final l = wiredLine('l_fan');
     press(l, 'S11');
@@ -342,7 +443,7 @@ void main() {
   test('every line machine moves on the bench when its motors and coils are on', () {
     String look(MachineLook m) => '${m.x.toStringAsFixed(3)} ${m.y.toStringAsFixed(3)} ${m.z.toStringAsFixed(3)} ${m.angle.toStringAsFixed(1)} '
         '${m.heat.toStringAsFixed(3)} ${m.ext.toStringAsFixed(3)} ${m.ext2.toStringAsFixed(3)} ${m.boxes} ${m.bottles} ${m.parts} ${m.items} ${m.cartons} ${m.lamps}';
-    for (final k in const ['belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'fill', 'sort', 'tank2', 'washer', 'hpress', 'line3', 'press', 'sort3', 'pack2']) {
+    for (final k in const ['belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'fill', 'sort', 'tank2', 'washer', 'hpress', 'line3', 'press', 'sort3', 'pack2', 'cutter', 'punch', 'shutter', 'traffic', 'chem', 'comp', 'parking', 'tunnel', 'bottle3', 'incline']) {
       final p = makeLabPlant(k)!;
       for (final coils in const [<String>{}, {'Y1', 'E1'}, {'Y2'}, {'Y3'}]) {
         final io = _AllOn(coils);

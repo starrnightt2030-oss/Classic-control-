@@ -1263,8 +1263,447 @@ def pack2():
     made["proto_item"].location = (0.6, 0.0, 1.15)
 
 
+def slab(p0, p1, width, thick, m, g="frame", bw=0.003):
+    """a flat bar from p0 to p1 (its width across Y, its thickness up)"""
+    p0, p1 = Vector(p0), Vector(p1)
+    v = p1 - p0
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(p0 + p1) / 2)
+    o = bpy.context.object
+    o.scale = (v.length, width, thick)
+    bpy.ops.object.transform_apply(scale=True)
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = Vector((1, 0, 0)).rotation_difference(v.normalized())
+    bpy.ops.object.transform_apply(rotation=True)
+    lib.finish(o, bw, mats=[m])
+    G[g].append(o)
+    return o
+
+
+def cutter():
+    """fixed-length cutter: strip from a coil through feed rollers (M1) under a pneumatic
+    guillotine (Y1, reed B2 = knife down) to the length stop B1 1.2 m beyond the knife;
+    the cut pieces drop into a tray beside the table"""
+    plinth(-1.2, 2.9, -1.0, 1.1)
+    # coil on its stand
+    for y in (-0.22, 0.22):
+        BX(-0.85, -0.75, y - 0.03, y + 0.03, 0.0, 0.62, P_["blue"])
+    C(0.36, (-0.8, -0.12, 0.62), (-0.8, 0.12, 0.62), P_["steel"], verts=48)
+    C(0.12, (-0.8, -0.13, 0.62), (-0.8, 0.13, 0.62), P_["dark"], verts=32)
+    slab((-0.6, 0, 0.9), (0.05, 0, 0.86), 0.16, 0.01, P_["steel"])
+    # feed unit with two rollers and its motor
+    BX(0.0, 0.5, -0.3, 0.3, 0.0, 0.75, P_["blue"], bw=0.01)
+    for z in (0.81, 0.91):
+        C(0.045, (0.3, -0.12, z), (0.3, 0.12, z), P_["rubber"], verts=32)
+    for y in (-0.15, 0.15):
+        BX(0.2, 0.4, y - 0.02, y + 0.02, 0.75, 1.0, P_["blue"])
+    motor(0.3, 0.17, 0.86, axis="Y", length=0.16, r=0.05)
+    label("M1", (0.25, -0.305, 0.5), 0.07, P_["white"])
+    lamp("M1", (0.42, -0.31, 0.66), (0.1, 1.0, 0.3), r=0.018, base=False)
+    # table, the strip from the rollers to the knife
+    BX(0.5, 2.6, -0.2, 0.2, 0.8, 0.84, P_["steel"])
+    for x in (0.6, 1.5, 2.5):
+        for y in (-0.17, 0.17):
+            BX(x - 0.025, x + 0.025, y - 0.025, y + 0.025, 0.0, 0.8, P_["alu"])
+    slab((0.05, 0, 0.86), (1.0, 0, 0.86), 0.16, 0.01, P_["steel"])
+    # guillotine portal at x = 1.0 with its cylinder and valve
+    for y in (-0.26, 0.26):
+        BX(0.94, 1.06, y - 0.04, y + 0.04, 0.84, 1.55, P_["yellow"], bw=0.006)
+    BX(0.92, 1.08, -0.3, 0.3, 1.55, 1.65, P_["yellow"], bw=0.006)
+    C(0.06, (1.0, 0, 1.65), (1.0, 0, 1.95), P_["alu"], verts=32)
+    BX(1.08, 1.2, -0.06, 0.06, 1.7, 1.8, P_["dark"])
+    lamp("Y1", (1.14, -0.065, 1.83), (1.0, 0.75, 0.05), r=0.012, base=False)
+    label("Y1", (1.14, -0.065, 1.66), 0.04, P_["white"])
+    lamp("B2", (0.93, -0.065, 1.7), (1.0, 0.3, 0.05), r=0.009, base=False)
+    label("B2", (0.88, -0.065, 1.78), 0.04, P_["white"])
+    g = "knife"
+    C(0.02, (1.0, 0, 1.25), (1.0, 0, 1.65), P_["chrome"], g, verts=16)
+    BX(0.97, 1.03, -0.22, 0.22, 0.9, 1.25, P_["steel"], g, bw=0.003)
+    BX(0.995, 1.005, -0.22, 0.22, 0.88, 0.9, P_["chrome"], g, bw=0)
+    # length stop with its limit switch B1, 1.2 m beyond the knife
+    xs = 2.2
+    BX(xs, xs + 0.04, -0.12, 0.12, 0.84, 0.98, P_["red"])
+    limit_switch(xs + 0.12, -0.2, 0.84, "B1", lever_dir=(-1, 0, 0))
+    label("B1", (xs + 0.12, -0.23, 1.04), 0.05, P_["white"])
+    label("1200", (1.6, -0.205, 0.81), 0.05, P_["dark"])
+    # tray for the pieces beside the table
+    BX(1.0, 2.25, 0.3, 0.6, 0.45, 0.47, P_["grey"])
+    for (x0, x1, y0, y1) in ((1.0, 2.25, 0.3, 0.32), (1.0, 2.25, 0.58, 0.6), (1.0, 1.02, 0.3, 0.6), (2.23, 2.25, 0.3, 0.6)):
+        BX(x0, x1, y0, y1, 0.45, 0.6, P_["grey"])
+    for x in (1.05, 2.2):
+        BX(x - 0.02, x + 0.02, 0.43, 0.47, 0.0, 0.45, P_["alu"])
+    # the protruding strip (at the set length) and a cut piece in the tray
+    slab((1.0, 0, 0.86), (2.2, 0, 0.86), 0.16, 0.01, P_["steel"], "strip")
+    BX(1.02, 2.22, 0.37, 0.53, 0.47, 0.48, P_["steel"], "proto_piece", bw=0.002)
+    nodes({"knife": (0, 0, 0), "strip": (0, 0, 0), "proto_piece": (0, 0, 0)})
+    empty("pt_knife", (1.0, 0, 0.86))
+
+
+def punch():
+    """punching press: C-frame, a double-acting cylinder (Y1 down, Y2 up) with reed
+    switches B1 (ram up) and B2 (ram down), a sheet on the die where each stroke punches a
+    hole"""
+    plinth(-0.9, 1.3, -0.9, 0.9)
+    BX(-0.4, 0.4, -0.35, 0.35, 0.0, 0.8, P_["green"], bw=0.012)
+    BX(-0.4, 0.4, 0.15, 0.35, 0.8, 1.9, P_["green"], bw=0.012)
+    BX(-0.4, 0.4, -0.35, 0.35, 1.9, 2.15, P_["green"], bw=0.012)
+    label("PUNCH", (0, -0.355, 0.6), 0.09, P_["white"])
+    BX(-0.3, 0.3, -0.3, 0.1, 0.8, 0.86, P_["steel"])
+    BX(-0.08, 0.08, -0.18, -0.02, 0.86, 0.88, P_["dark"])
+    # the sheet on the die
+    BX(-0.45, 0.45, -0.28, 0.08, 0.86, 0.865, P_["alu"], bw=0)
+    # cylinder above, valve with two coils, two reed switches on the barrel
+    C(0.09, (0, -0.1, 2.15), (0, -0.1, 2.6), P_["alu"], verts=40)
+    C(0.1, (0, -0.1, 2.6), (0, -0.1, 2.64), P_["steel"], verts=40)
+    for (z, tag) in ((2.55, "B1"), (2.22, "B2")):
+        BX(-0.012, 0.012, -0.2, -0.18, z - 0.02, z + 0.02, P_["dark"])
+        lamp(tag, (0, -0.205, z), (1.0, 0.3, 0.05), r=0.008, base=False)
+        label(tag, (0.08, -0.205, z), 0.04, P_["white"])
+    BX(0.25, 0.55, -0.3, -0.18, 2.2, 2.32, P_["dark"])
+    BX(0.18, 0.25, -0.28, -0.2, 2.22, 2.3, P_["red"])
+    BX(0.55, 0.62, -0.28, -0.2, 2.22, 2.3, P_["blue"])
+    lamp("Y1", (0.215, -0.29, 2.33), (1.0, 0.75, 0.05), r=0.011, base=False)
+    lamp("Y2", (0.585, -0.29, 2.33), (1.0, 0.75, 0.05), r=0.011, base=False)
+    label("Y1", (0.215, -0.29, 2.15), 0.035, P_["white"])
+    label("Y2", (0.585, -0.29, 2.15), 0.035, P_["white"])
+    # ram (up): rod, holder and punch, moved down along Z
+    g = "ram"
+    C(0.03, (0, -0.1, 1.15), (0, -0.1, 2.15), P_["chrome"], g, verts=20)
+    BX(-0.12, 0.12, -0.2, 0.0, 1.05, 1.15, P_["steel"], g)
+    C(0.025, (0, -0.1, 0.95), (0, -0.1, 1.05), P_["chrome"], g, verts=20)
+    # a punched hole to clone
+    C(0.024, (0, 0, 0), (0, 0, 0.002), P_["dark"], "proto_hole", verts=24, bw=0)
+    made = nodes({"ram": (0, 0, 0), "proto_hole": (0, 0, 0)})
+    made["proto_hole"].location = (-0.35, -0.1, 0.866)
+
+
+def shutter():
+    """roller shutter in a warehouse wall: the curtain rolls up into the drum box (M1),
+    limit switches B1 (open) and B2 (closed), a light barrier B3 across the doorway"""
+    plinth(-2.2, 2.4, -1.4, 0.9)
+    x0, x1, H = -1.0, 1.0, 2.0
+    for (a, b) in ((-2.0, x0 - 0.15), (x1 + 0.15, 2.2)):
+        BX(a, b, 0.0, 0.25, 0.0, 2.9, P_["white"], bw=0.01)
+    BX(-2.0, 2.2, 0.0, 0.25, H + 0.45, 2.9, P_["white"], bw=0.01)
+    for x in (x0 - 0.15, x1):
+        BX(x, x + 0.15, -0.05, 0.25, 0.0, H + 0.45, P_["grey"], bw=0.006)
+    # drum box over the opening, motor on its side
+    BX(x0 - 0.15, x1 + 0.15, -0.35, 0.0, H, H + 0.45, P_["grey"], bw=0.008)
+    motor(x1 + 0.3, -0.18, H + 0.2, axis="X", length=0.18, r=0.07)
+    label("M1", (x1 + 0.4, -0.27, H + 0.36), 0.07, P_["white"])
+    lamp("RUN", (x0 + 0.1, -0.36, H + 0.38), (1.0, 0.55, 0.0), r=0.03, base=False)
+    for (z, tag) in ((H + 0.32, "B1"), (H + 0.12, "B2")):
+        BX(x1 + 0.2, x1 + 0.3, -0.38, -0.3, z - 0.04, z + 0.04, P_["yellow"])
+        lamp(tag, (x1 + 0.25, -0.39, z), (1.0, 0.3, 0.05), r=0.012, base=False)
+        label(tag, (x1 + 0.42, -0.39, z), 0.05, P_["white"])
+    # light barrier B3 at knee height across the doorway, on posts in front
+    for (x, m) in ((x0 - 0.3, P_["dark"]), (x1 + 0.3, P_["red"])):
+        BX(x - 0.03, x + 0.03, -0.45, -0.39, 0.0, 0.55, P_["alu"])
+        BX(x - 0.04, x + 0.04, -0.47, -0.37, 0.45, 0.55, m)
+    lamp("B3", (x0 - 0.3, -0.48, 0.6), (1.0, 0.6, 0.05), r=0.012, base=False)
+    label("B3", (x0 - 0.3, -0.48, 0.7), 0.05, P_["white"])
+    # the curtain (closed), moved up and clipped under the drum box
+    g = "curtain"
+    n = 20
+    for i in range(n):
+        z = i * H / n
+        BX(x0, x1, -0.03, 0.0, z + 0.005, z + H / n - 0.005, P_["steel"], g, bw=0.004)
+    BX(x0, x1, -0.04, 0.01, 0.0, 0.05, P_["dark"], g)
+    # a van standing in the doorway (shown when the barrier sees it)
+    g = "car"
+    BX(-0.6, 0.6, -1.25, -0.25, 0.15, 0.95, P_["white"], g, bw=0.03)
+    BX(-0.55, 0.55, -1.27, -1.25, 0.55, 0.85, P_["glass"], g, bw=0)
+    for (x, y) in ((-0.42, -1.2), (0.42, -1.2), (-0.42, -0.3), (0.42, -0.3)):
+        C(0.13, (x - 0.06, y, 0.13), (x + 0.06, y, 0.13), P_["rubber"], g, verts=24)
+    nodes({"curtain": (0, 0, 0), "car": (0, 0, 0)})
+    empty("pt_open_lo", (x0, -0.03, 0.0))
+    empty("pt_open_hi", (x1, -0.03, H))
+
+
+def traffic():
+    """a crossroads with two signal heads: road A (along X) R1 Y1 G1, road B (along Y)
+    R2 Y2 G2; cars wait at the stop line on red"""
+    plinth(-3.1, 3.1, -3.1, 3.1)
+    BX(-3.05, 3.05, -0.6, 0.6, 0.0, 0.01, P_["dark"], bw=0)
+    BX(-0.6, 0.6, -3.05, 3.05, 0.0, 0.01, P_["dark"], bw=0)
+    for k in range(-14, 15):
+        if abs(k) < 4:
+            continue
+        BX(k * 0.2 - 0.06, k * 0.2 + 0.06, -0.015, 0.015, 0.01, 0.012, P_["white"], bw=0)
+        BX(-0.015, 0.015, k * 0.2 - 0.06, k * 0.2 + 0.06, 0.01, 0.012, P_["white"], bw=0)
+    BX(-0.75, -0.7, -0.6, 0.0, 0.01, 0.013, P_["white"], bw=0)
+    BX(0.0, 0.6, -0.75, -0.7, 0.01, 0.013, P_["white"], bw=0)
+    # pavement corners
+    for (sx, sy) in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        BX(min(sx * 0.6, sx * 3.05), max(sx * 0.6, sx * 3.05), min(sy * 0.6, sy * 3.05), max(sy * 0.6, sy * 3.05), 0.0, 0.08, P_["concrete"], bw=0.01)
+    # signal heads on poles
+    for (px, py, tags, face) in ((-0.8, -0.8, ("R1", "Y1", "G1"), (-1, 0)), (0.8, -0.8, ("R2", "Y2", "G2"), (0, -1))):
+        C(0.04, (px, py, 0.08), (px, py, 1.6), P_["dark"], verts=16)
+        BX(px - 0.09, px + 0.09, py - 0.09, py + 0.09, 1.2, 1.8, P_["dark"], bw=0.01)
+        for k, (tag, col) in enumerate(zip(tags, ((1.0, 0.1, 0.1), (1.0, 0.7, 0.05), (0.1, 1.0, 0.3)))):
+            z = 1.7 - k * 0.19
+            lamp(tag, (px + face[0] * 0.095, py + face[1] * 0.095, z), col, r=0.055, base=False)
+        label(tags[0][1] == "1" and "A" or "B", (px, py - 0.095, 1.86), 0.08, P_["white"])
+    # the cars to clone: A drives along +X in its lane, B along +Y
+    g = "car_a"
+    BX(-0.32, 0.32, -0.45, -0.15, 0.06, 0.3, P_["red"], g, bw=0.03)
+    BX(-0.15, 0.18, -0.44, -0.16, 0.3, 0.44, P_["glass"], g, bw=0.02)
+    g = "car_b"
+    BX(0.15, 0.45, -0.32, 0.32, 0.06, 0.3, P_["blue"], g, bw=0.03)
+    BX(0.16, 0.44, -0.15, 0.18, 0.3, 0.44, P_["glass"], g, bw=0.02)
+    nodes({"car_a": (0, 0, 0), "car_b": (0, 0, 0)})
+
+
+def chem():
+    """chemical mixing vessel: fill valve Y1, drain valve Y2, agitator motor M1 on the
+    lid, level probes B1 (high) and B2 (low); the liquid is a layer clipped to the level"""
+    plinth(-1.3, 1.5, -1.0, 1.0)
+    for x in (-0.45, 0.45):
+        for y in (-0.45, 0.45):
+            BX(x - 0.04, x + 0.04, y - 0.04, y + 0.04, 0.0, 0.7, P_["steel"])
+    C(0.62, (0, 0, 0.7), (0, 0, 0.78), P_["stainless"], verts=64)
+    C(0.6, (0, 0, 0.78), (0, 0, 1.9), P_["glass"], verts=64, bw=0)
+    C(0.62, (0, 0, 1.9), (0, 0, 1.98), P_["stainless"], verts=64)
+    label("MIX", (0, -0.63, 1.82), 0.09, P_["blue"])
+    motor(0, 0.08, 2.05, axis="Y", length=0.2, r=0.08)
+    label("M1", (0.25, -0.1, 2.2), 0.07, P_["white"])
+    lamp("M1", (0.2, -0.12, 2.0), (0.1, 1.0, 0.3), r=0.02, base=False)
+    # inlet with Y1 on top, outlet with Y2 below
+    C(0.035, (-0.4, 0, 1.98), (-0.4, 0, 2.3), P_["blue"], verts=16)
+    C(0.035, (-0.4, 0, 2.3), (-1.2, 0, 2.3), P_["blue"], verts=16)
+    BX(-0.75, -0.6, -0.08, 0.08, 2.24, 2.36, P_["dark"])
+    lamp("Y1", (-0.675, -0.09, 2.4), (1.0, 0.75, 0.05), r=0.014, base=False)
+    label("Y1", (-0.675, -0.09, 2.47), 0.05, P_["white"])
+    C(0.04, (0.0, 0, 0.7), (0.0, 0, 0.45), P_["stainless"], verts=16)
+    C(0.04, (0.0, 0, 0.45), (1.2, 0, 0.45), P_["stainless"], verts=16)
+    BX(0.5, 0.66, -0.09, 0.09, 0.38, 0.52, P_["dark"])
+    lamp("Y2", (0.58, -0.1, 0.56), (1.0, 0.75, 0.05), r=0.014, base=False)
+    label("Y2", (0.58, -0.1, 0.62), 0.05, P_["white"])
+    # level probes from the lid
+    for (z, tag) in ((1.8, "B1"), (0.9, "B2")):
+        C(0.006, (0.4, 0.1, 1.98), (0.4, 0.1, z), P_["chrome"], verts=8, bw=0)
+        lamp(tag, (0.4, -0.05, 2.03), (0.1, 1.0, 0.3), r=0.016, base=False)
+        label(tag, (0.4 + (0.1 if tag == "B2" else -0.1), -0.06, 2.12), 0.05, P_["white"])
+    # the liquid (full) and the agitator
+    C(0.59, (0, 0, 0.79), (0, 0, 1.89), P_["water"], "liquid", verts=64, bw=0)
+    C(0.02, (0, 0, 1.98), (0, 0, 0.95), P_["chrome"], "agit", verts=12)
+    for k in range(4):
+        a = k * math.pi / 2
+        slab((0, 0, 1.0), (0.3 * math.cos(a), 0.3 * math.sin(a), 1.0), 0.09, 0.012, P_["chrome"], "agit")
+    nodes({"liquid": (0, 0, 0.79), "agit": (0, 0, 1.0)})
+
+
+def comp():
+    """air compressor: horizontal receiver, pump driven by M1 through a belt guard with
+    a flywheel, pressure switch B1, unloader valve Y1 and a pressure gauge"""
+    plinth(-1.4, 1.6, -0.9, 0.9)
+    C(0.4, (-1.0, 0, 0.55), (1.0, 0, 0.55), P_["red"], verts=48)
+    for x in (-1.0, 1.0):
+        SPH(0.4, (x, 0, 0.55), P_["red"])
+    for x in (-0.7, 0.7):
+        BX(x - 0.06, x + 0.06, -0.3, 0.3, 0.0, 0.2, P_["dark"])
+    label("AIR 300L", (0, -0.405, 0.55), 0.1, P_["white"])
+    BX(-0.9, 0.9, -0.3, 0.3, 0.92, 0.96, P_["dark"])
+    motor(0.45, -0.05, 1.12, axis="Y", length=0.3, r=0.13)
+    label("M1", (0.45, -0.21, 1.33), 0.07, P_["white"])
+    BX(-0.6, -0.1, -0.15, 0.2, 0.96, 1.25, P_["grey"], bw=0.01)
+    for k in range(5):
+        BX(-0.58, -0.12, -0.16, 0.21, 1.27 + k * 0.035, 1.29 + k * 0.035, P_["grey"])
+    BX(-0.6, 0.6, -0.3, -0.27, 0.98, 1.38, P_["yellow"], bw=0.006)
+    label("DANGER", (0.0, -0.305, 1.2), 0.05, P_["dark"])
+    spinner("fly", (-0.35, -0.31, 1.18), "Y", 0.17, 6, P_["dark"], width=0.035, thick=0.015, hub=0.05)
+    # pressure switch, unloader valve, gauge
+    BX(0.95, 1.15, -0.12, 0.08, 0.95, 1.2, P_["blue"])
+    lamp("B1", (1.05, -0.13, 1.15), (1.0, 0.3, 0.05), r=0.014, base=False)
+    label("B1", (1.05, -0.13, 1.26), 0.05, P_["white"])
+    BX(0.95, 1.1, -0.1, 0.05, 0.82, 0.92, P_["dark"])
+    lamp("Y1", (1.025, -0.11, 0.88), (1.0, 0.75, 0.05), r=0.012, base=False)
+    label("Y1", (1.14, -0.11, 0.86), 0.04, P_["white"])
+    C(0.09, (0.7, -0.33, 1.05), (0.7, -0.36, 1.05), P_["dark"], verts=40)
+    C(0.08, (0.7, -0.36, 1.05), (0.7, -0.365, 1.05), P_["white"], verts=40, bw=0)
+    C(0.012, (0.7, -0.2, 0.9), (0.7, -0.33, 1.0), P_["copper"], verts=8, bw=0)
+    nodes({"fly": (-0.35, -0.31, 1.18)})
+    empty("pt_gauge", (0.7, -0.37, 1.05))
+
+
+def parking():
+    """car park entry: a barrier (Y1 lifts it) with B3 = arm up, a photo eye B1 at the
+    entry lane, another (B2) at the exit lane, and the bays behind"""
+    plinth(-3.2, 3.2, -1.3, 3.0)
+    BX(-3.15, 3.15, -1.1, 1.0, 0.0, 0.01, P_["dark"], bw=0)
+    for k in range(-12, 13):
+        BX(k * 0.25 - 0.07, k * 0.25 + 0.07, -0.05, 0.05, 0.01, 0.012, P_["white"], bw=0)
+    for i in range(5):
+        x = -2.0 + i * 1.0
+        BX(x - 0.02, x + 0.02, 1.2, 2.8, 0.0, 0.012, P_["white"], bw=0)
+        label(str(i + 1), (x + 0.5, 2.0, 0.015), 0.25, P_["white"], rot=(0, 0, 0))
+    BX(2.98, 3.02, 1.2, 2.8, 0.0, 0.012, P_["white"], bw=0)
+    # barrier column and its arm over the entry lane (pivot at x 0, y −1.2)
+    BX(-0.15, 0.15, -1.35, -1.05, 0.0, 1.0, P_["yellow"], bw=0.01)
+    BX(-0.12, 0.12, -1.36, -1.34, 0.6, 0.85, P_["dark"], bw=0)
+    lamp("Y1", (0.0, -1.37, 0.92), (1.0, 0.75, 0.05), r=0.016, base=False)
+    lamp("B3", (0.08, -1.37, 0.78), (1.0, 0.3, 0.05), r=0.012, base=False)
+    label("Y1", (-0.08, -1.37, 0.92), 0.04, P_["white"])
+    g = "arm"
+    BX(0.0, 2.2, -1.25, -1.15, 0.86, 0.94, P_["white"], g, bw=0.01)
+    for k in range(5):
+        BX(0.25 + k * 0.42, 0.45 + k * 0.42, -1.26, -1.14, 0.86, 0.94, P_["red"], g, bw=0)
+    # photo eyes at the lanes
+    for (x, y, tag) in ((-0.6, -1.2, "B1"), (0.8, 1.15, "B2")):
+        BX(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0.0, 0.6, P_["alu"])
+        photo_eye(x, y + (0.05 if tag == "B1" else -0.05), 0.55, tag, facing=(0, 1 if tag == "B1" else -1, 0))
+        label(tag, (x, y - 0.04, 0.68), 0.06, P_["white"])
+    # a parked car and the car to clone (bottom centre at its lane)
+    for x in (-1.5, 0.5):
+        BX(x - 0.3, x + 0.3, 1.4, 2.6, 0.08, 0.5, P_["blue"] if x < 0 else P_["green"], bw=0.04)
+    g = "car"
+    BX(-0.45, 0.45, -0.85, -0.25, 0.1, 0.42, P_["red"], g, bw=0.04)
+    BX(-0.25, 0.25, -0.83, -0.27, 0.42, 0.62, P_["glass"], g, bw=0.03)
+    for (x, y) in ((-0.3, -0.85), (0.3, -0.85), (-0.3, -0.25), (0.3, -0.25)):
+        C(0.1, (x, y - 0.03, 0.1), (x, y + 0.03, 0.1), P_["rubber"], g, verts=20)
+    nodes({"arm": (0.0, -1.2, 0.9), "car": (0, -0.55, 0)})
+
+
+def tunnel():
+    """tunnel oven: a slow belt (M1) carries trays through the heated tunnel (E1 the
+    heaters, B1 the thermostat), the circulation fan M2 on the roof; the tunnel hood is a
+    layer of its own so the trays pass inside it"""
+    L, w = 4.2, 0.6
+    plinth(-0.4, L + 0.4, -1.1, 1.1)
+    conveyor(L, w, 0.8, legs=5)
+    motor(L - 0.15, -(w / 2 + 0.1), 0.6, axis="Y", length=0.2, r=0.06)
+    label("M1", (L - 0.15, -(w / 2 + 0.17), 0.45), 0.06, P_["white"])
+    lamp("M1", (L - 0.4, -(w / 2 + 0.1), 0.72), (0.1, 1.0, 0.3), r=0.018, base=False)
+    # heater glow under the hood (seen through its window)
+    for z in (0.95, 1.1):
+        C(0.02, (1.2, -0.3, z), (3.0, -0.3, z), P_["steel"], verts=12)
+        C(0.024, (1.2, -0.31, z), (3.0, -0.31, z), P_["orange"], "glow", verts=12, bw=0)
+    # control box: thermostat B1, heaters E1
+    BX(3.2, 3.5, -0.75, -0.6, 0.9, 1.4, P_["grey"])
+    lamp("B1", (3.35, -0.76, 1.3), (1.0, 0.3, 0.05), r=0.018, base=False)
+    lamp("E1", (3.35, -0.76, 1.15), (1.0, 0.6, 0.1), r=0.018, base=False)
+    lamp("M2", (3.35, -0.76, 1.0), (0.1, 1.0, 0.3), r=0.018, base=False)
+    label("B1 E1 M2", (3.35, -0.76, 1.45), 0.045, P_["white"])
+    BX(3.33, 3.37, -0.72, -0.68, 0.0, 0.9, P_["alu"])
+    # the hood (drawn over the trays)
+    g = "hood"
+    BX(1.0, 3.2, -0.42, 0.42, 1.3, 1.5, P_["white"], g, bw=0.015)
+    BX(1.0, 3.2, 0.38, 0.42, 0.7, 1.3, P_["white"], g, bw=0.01)
+    BX(1.0, 3.2, -0.42, -0.38, 1.2, 1.3, P_["white"], g, bw=0.01)
+    BX(1.0, 3.2, -0.42, -0.38, 0.7, 0.86, P_["white"], g, bw=0.01)
+    for x in (1.0, 3.16):
+        BX(x, x + 0.04, -0.42, -0.38, 0.86, 1.2, P_["white"], g, bw=0.004)
+    BX(1.04, 3.16, -0.41, -0.39, 0.86, 1.2, P_["glass"], g, bw=0)
+    label("TUNNEL OVEN", (2.1, -0.425, 1.4), 0.08, P_["dark"], g=g)
+    C(0.22, (2.1, 0, 1.5), (2.1, 0, 1.7), P_["grey"], g, verts=40)
+    # the fan on the roof
+    spinner("fan", (2.1, 0, 1.72), "Z", 0.19, 4, P_["alu"], width=0.07, thick=0.01, hub=0.04)
+    # trays to clone: raw dough and baked
+    BX(-0.2, 0.2, -0.15, 0.15, 0.0, 0.03, P_["steel"], "proto_tray", bw=0.003)
+    for k in range(4):
+        SPH(0.045, (-0.12 + k * 0.08, 0.0, 0.06), P_["white"], "proto_tray")
+    BX(-0.2, 0.2, -0.15, 0.15, 0.0, 0.03, P_["steel"], "proto_baked", bw=0.003)
+    for k in range(4):
+        SPH(0.05, (-0.12 + k * 0.08, 0.0, 0.065), P_["cardboard"], "proto_baked")
+    made = nodes({"glow": (2.1, -0.3, 1.0), "hood": (0, 0, 0), "fan": (2.1, 0, 1.72), "proto_tray": (0, 0, 0), "proto_baked": (0, 0, 0)})
+    made["proto_tray"].location = (0.4, 0.0, 0.8)
+    made["proto_baked"].location = (0.4, 0.0, 0.8)
+
+
+def bottle3():
+    """three-station bottle line: the belt (M1) indexes bottles under a filler (Y1),
+    a capper (Y2) and a labeller (Y3); photo eye B1 at the first station"""
+    L, w = 3.2, 0.3
+    plinth(-0.4, L + 0.4, -1.0, 1.0)
+    belt_machine(L, w)
+    xs = [0.3 + k * 0.55 for k in (1, 2, 3)]
+    for s in (-1, 1):
+        BX(0.1, L - 0.1, s * (w / 2 - 0.06) - 0.006, s * (w / 2 - 0.06) + 0.006, 0.9, 0.93, P_["stainless"], bw=0.002)
+    for x, tag, name in zip(xs, ("Y1", "Y2", "Y3"), ("FILL", "CAP", "LABEL")):
+        for s in (-1, 1):
+            BX(x - 0.03, x + 0.03, s * 0.3 - 0.03, s * 0.3 + 0.03, 0.0, 1.55, P_["stainless"])
+        BX(x - 0.05, x + 0.05, -0.33, 0.33, 1.55, 1.6, P_["stainless"])
+        BX(x - 0.1, x + 0.1, -0.1, 0.1, 1.3, 1.55, P_["blue"] if tag != "Y2" else P_["dark"], bw=0.006)
+        lamp(tag, (x + 0.06, -0.105, 1.5), (1.0, 0.75, 0.05), r=0.012, base=False)
+        label(name, (x - 0.02, -0.105, 1.42), 0.035, P_["white"])
+    C(0.012, (xs[0], 0, 1.3), (xs[0], 0, 1.12), P_["stainless"], verts=16, r2=0.006)
+    C(0.06, (xs[2] + 0.1, -0.2, 1.0), (xs[2] + 0.1, -0.12, 1.0), P_["white"], verts=32)
+    g = "head"
+    C(0.02, (xs[1], 0, 1.3), (xs[1], 0, 1.16), P_["chrome"], g, verts=16)
+    C(0.03, (xs[1], 0, 1.16), (xs[1], 0, 1.11), P_["dark"], g, verts=24)
+    BX(xs[0] - 0.02, xs[0] + 0.02, -(w / 2 + 0.12), -(w / 2 + 0.08), 0.0, 0.96, P_["alu"])
+    photo_eye(xs[0], -(w / 2 + 0.06), 0.96, "B1")
+    BX(xs[0] - 0.02, xs[0] + 0.02, w / 2 + 0.06, w / 2 + 0.08, 0.9, 1.02, P_["red"])
+    crate(L + 0.15, 0.0, 0.0, 0.3, 0.45, 0.55, P_["blue"], "frame")
+    # the bottle parts to clone (bottom centre at the origin)
+    g = "proto_bottle"
+    C(0.035, (0, 0, 0.0), (0, 0, 0.17), P_["glass"], g, verts=32, bw=0.004)
+    C(0.035, (0, 0, 0.17), (0, 0, 0.21), P_["glass"], g, verts=32, r2=0.014, bw=0)
+    C(0.014, (0, 0, 0.21), (0, 0, 0.235), P_["glass"], g, verts=20, bw=0)
+    C(0.032, (0, 0, 0.004), (0, 0, 0.2), P_["water"], "proto_liquid", verts=32, bw=0)
+    C(0.016, (0, 0, 0.235), (0, 0, 0.255), P_["red"], "proto_cap", verts=20)
+    BX(-0.0355, 0.0355, -0.025, 0.025, 0.05, 0.13, P_["yellow"], "proto_label", bw=0)
+    made = nodes({"head": (0, 0, 0), "proto_bottle": (0, 0, 0), "proto_liquid": (0, 0, 0), "proto_cap": (0, 0, 0), "proto_label": (0, 0, 0)})
+    for n in ("proto_bottle", "proto_liquid", "proto_cap", "proto_label"):
+        made[n].location = (0.3, 0.0, 0.82)
+
+
+def incline():
+    """inclined belt lifting sacks to a hopper: M1 at the head drum, a two-lobe cam on
+    the tail pulley watched by the sensor B1 (motion watch), siren P1 on a post"""
+    plinth(-0.6, 4.0, -1.0, 1.0)
+    p0, p1 = Vector((0.0, 0, 0.6)), Vector((3.2, 0, 2.1))
+    w = 0.5
+    for s in (-1, 1):
+        slab(p0 + Vector((0, s * (w / 2 + 0.03), -0.06)), p1 + Vector((0, s * (w / 2 + 0.03), -0.06)), 0.04, 0.14, P_["alu"])
+    slab(p0 + Vector((0, 0, -0.005)), p1 + Vector((0, 0, -0.005)), w, 0.012, P_["belt"])
+    for k in range(5):
+        t = 0.08 + k * 0.21
+        q = p0.lerp(p1, t)
+        for s in (-1, 1):
+            BX(q.x - 0.03, q.x + 0.03, s * (w / 2 + 0.03) - 0.03, s * (w / 2 + 0.03) + 0.03, 0.0, q.z - 0.12, P_["alu"])
+    C(0.08, (p1.x, -w / 2, p1.z - 0.06), (p1.x, w / 2, p1.z - 0.06), P_["steel"], verts=32)
+    motor(p1.x, w / 2 + 0.05, p1.z - 0.06, axis="Y", length=0.22, r=0.07)
+    label("M1", (p1.x - 0.2, -(w / 2 + 0.07), p1.z - 0.25), 0.06, P_["white"])
+    lamp("M1", (p1.x - 0.25, -(w / 2 + 0.06), p1.z - 0.05), (0.1, 1.0, 0.3), r=0.016, base=False)
+    # hopper at the head
+    BX(p1.x + 0.15, p1.x + 0.75, -0.4, 0.4, 0.0, 1.5, P_["blue"], bw=0.01)
+    BX(p1.x + 0.1, p1.x + 0.8, -0.45, 0.45, 1.5, 1.6, P_["blue"])
+    # tail pulley with its cam and the motion sensor B1
+    C(0.08, (p0.x, -w / 2, p0.z - 0.06), (p0.x, w / 2, p0.z - 0.06), P_["steel"], verts=32)
+    g = "cam"
+    C(0.05, (p0.x, -(w / 2 + 0.05), p0.z - 0.06), (p0.x, -(w / 2 + 0.03), p0.z - 0.06), P_["dark"], g, verts=24)
+    for a in (0, math.pi):
+        BX(p0.x - 0.02, p0.x + 0.02, -(w / 2 + 0.05), -(w / 2 + 0.03), p0.z - 0.06, p0.z + 0.06, P_["orange"], g, bw=0)
+    m18(p0.x - 0.12, -(w / 2 + 0.04), p0.z + 0.1, "B1", axis="X", length=0.07)
+    label("B1", (p0.x - 0.2, -(w / 2 + 0.05), p0.z + 0.2), 0.05, P_["white"])
+    # siren on a post
+    C(0.02, (0.9, -0.75, 0.0), (0.9, -0.75, 1.6), P_["dark"], verts=12)
+    C(0.06, (0.9, -0.75, 1.6), (0.9, -0.75, 1.64), P_["dark"], verts=24)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(0.9, -0.75, 1.72), segments=24, ring_count=12)
+    o = bpy.context.object
+    o.name = "lamp_P1"
+    o.data.materials.append(lamp_mat("P1", (1.0, 0.1, 0.05)))
+    bpy.ops.object.shade_smooth()
+    label("P1", (0.9, -0.83, 1.5), 0.06, P_["white"])
+    # the sack to clone, lying on the belt at its foot
+    g = "proto_sack"
+    q = p0 + Vector((0.2, 0, 0))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.2, location=(0, 0, 0.09), segments=24, ring_count=12)
+    o = bpy.context.object
+    o.scale = (1.0, 0.8, 0.4)
+    bpy.ops.object.transform_apply(scale=True)
+    lib.finish(o, 0, mats=[P_["cardboard"]])
+    G[g].append(o)
+    made = nodes({"cam": (p0.x, -(w / 2 + 0.04), p0.z - 0.06), "proto_sack": (0, 0, 0)})
+    made["proto_sack"].location = tuple(p0.lerp(p1, 0.05))
+    empty("pt_belt0", tuple(p0))
+    empty("pt_belt1", tuple(p1))
+
+
 MACHINES = dict(cart=cart, hoist=hoist, lift=lift, sort=sort, press=press, fill=fill, belt=belt, fan=fan, gate=gate,
-                crusher=crusher, crane=crane, oven=oven, mixer=mixer, tank2=tank2, washer=washer, hpress=hpress, line3=line3, sort3=sort3, pack2=pack2)
+                crusher=crusher, crane=crane, oven=oven, mixer=mixer, tank2=tank2, washer=washer, hpress=hpress, line3=line3, sort3=sort3, pack2=pack2,
+                cutter=cutter, punch=punch, shutter=shutter, traffic=traffic, chem=chem, comp=comp, parking=parking,
+                tunnel=tunnel, bottle3=bottle3, incline=incline)
 
 
 def main(keys):

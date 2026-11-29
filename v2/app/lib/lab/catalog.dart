@@ -127,7 +127,7 @@ const kLabCategories = [
   LabCategory('المرحلات والمؤقتات', 0xFF3D8BFF, ['relay', 'timer', 'counter', 'tsd', 'phr']),
   LabCategory('الضواغط والإشارة', 0xFFB07CFF, ['pb_green', 'pb_red', 'pb_black', 'estop', 'selector', 'lamp_green', 'lamp_red', 'lamp_amber', 'siren']),
   LabCategory('المحركات', 0xFFC9A27E, ['motor', 'motor_d', 'motor_s', 'motor1']),
-  LabCategory('الآلات والحساسات', 0xFF4FD8FF, ['mach_belt', 'mach_fan', 'mach_gate', 'mach_crusher', 'mach_crane', 'mach_oven', 'mach_mixer', 'mach_tank2', 'mach_washer', 'mach_hpress', 'mach_line3', 'mach_sort3', 'mach_pack2', 'mach_cart', 'mach_hoist', 'mach_lift', 'mach_tank', 'mach_sort', 'mach_press', 'mach_fill', 'limit']),
+  LabCategory('الآلات والحساسات', 0xFF4FD8FF, ['mach_belt', 'mach_fan', 'mach_gate', 'mach_crusher', 'mach_crane', 'mach_oven', 'mach_mixer', 'mach_tank2', 'mach_washer', 'mach_hpress', 'mach_line3', 'mach_sort3', 'mach_pack2', 'mach_cutter', 'mach_punch', 'mach_shutter', 'mach_traffic', 'mach_chem', 'mach_comp', 'mach_parking', 'mach_tunnel', 'mach_bottle3', 'mach_incline', 'mach_cart', 'mach_hoist', 'mach_lift', 'mach_tank', 'mach_sort', 'mach_press', 'mach_fill', 'limit']),
   LabCategory('التمديدات', 0xFFF5B83D, ['tb', 'din_rail']),
 ];
 
@@ -191,8 +191,8 @@ final Map<String, LabPartDef> kLabParts = {
         key: 'timer', nameAr: 'مؤقت إلكتروني', category: 'المرحلات والمؤقتات', sprite: 'timer_din', engine: 'timer', prefix: 'KT',
         terms: {'A1': 'A1', 'A2': 'A2', '15': '15', '16': '16', '18': '18'}, params: {'mode': 'on', 'T': 5.0}),
     const LabPartDef(
-        key: 'counter', nameAr: 'عداد نبضات (عدّ A1-A2، تصفير R)', category: 'المرحلات والمؤقتات', sprite: 'timer_din', engine: 'counter', prefix: 'KC',
-        terms: {'A1': 'A1', 'A3': 'R', 'A2': 'A2', '15': '15', '16': '16', '18': '18'}, params: {'N': 6}),
+        key: 'counter', nameAr: 'عداد نبضات (عدّ A1، تنازلي D، تصفير R)', category: 'المرحلات والمؤقتات', sprite: 'timer_din', engine: 'counter', prefix: 'KC',
+        terms: {'A1': 'A1', 'A3': 'R', 'A2': 'A2', '15': '15', '16': '16', '18': '18'}, params: {'N': 6}, extraTerms: {'D': (10.2, 4.5)}),
     const LabPartDef(
         key: 'tsd', nameAr: 'مؤقت ستار دلتا', category: 'المرحلات والمؤقتات', sprite: 'timer_star_delta', engine: 'tsd', prefix: 'KT',
         terms: {'A1': 'A1', 'A2': 'A2', '17': '17', '18': '18', '28': '28'}, params: {'T': 5.0}),
@@ -299,6 +299,36 @@ final Map<String, LabPartDef> kLabParts = {
         key: 'mach_pack2', nameAr: 'سيرا تعبئة وتغليف (فوتوسل عدّ وفوتوسل كرتونة)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
         params: {'kind': 'pack2'}, mount: Mount.free),
     const LabPartDef(
+        key: 'mach_cutter', nameAr: 'ماكينة قص أطوال ثابتة (مصد طول وسكين نيوماتيك)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'cutter'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_punch', nameAr: 'مكبس تخريم ببستم مزدوج الفعل', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'punch'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_shutter', nameAr: 'باب رول بمفتاحي حد وخلية أمان', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'shutter'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_traffic', nameAr: 'تقاطع بإشارتي مرور (6 لمبات)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'traffic'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_chem', nameAr: 'خزان خلط كيماويات (ملء وخلط وتفريغ)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'chem'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_comp', nameAr: 'ضاغط هواء بمفتاح ضغط وصمام تفريغ', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'comp'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_parking', nameAr: 'مدخل جراج بذراع وخليتين', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'parking'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_tunnel', nameAr: 'فرن نفقي بسير وترموستات ومروحة', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'tunnel'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_bottle3', nameAr: 'خط زجاجات 3 محطات (تعبئة وغطاء وملصق)', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'bottle3'}, mount: Mount.free),
+    const LabPartDef(
+        key: 'mach_incline', nameAr: 'سير مائل بحساس حركة وسارينة', category: 'الآلات والحساسات', sprite: '', engine: 'mach', prefix: 'W',
+        params: {'kind': 'incline'}, mount: Mount.free),
+    const LabPartDef(
         key: 'limit', nameAr: 'مفتاح نهاية الشوط', category: 'المحركات والحساسات', sprite: 'limit_roller', engine: 'ls', prefix: 'B',
         terms: {'21': '11', '22': '12', '13': '23', '14': '24'}, mount: Mount.free),
     const LabPartDef(key: 'tb', nameAr: 'طرف توصيل', category: 'التمديدات', sprite: 'terminal_block', engine: 'tb', prefix: 'X', terms: {'X1_1': '1', 'X1_2': '2'}),
@@ -360,6 +390,16 @@ class MachineGeo {
         'line3' => const Size(440, 280),
         'sort3' => const Size(440, 320),
         'pack2' => const Size(440, 320),
+        'cutter' => const Size(440, 300),
+        'punch' => const Size(320, 400),
+        'shutter' => const Size(420, 320),
+        'traffic' => const Size(440, 400),
+        'chem' => const Size(320, 400),
+        'comp' => const Size(420, 300),
+        'parking' => const Size(440, 340),
+        'tunnel' => const Size(440, 300),
+        'bottle3' => const Size(440, 320),
+        'incline' => const Size(440, 320),
         _ => const Size(300, 200),
       };
 

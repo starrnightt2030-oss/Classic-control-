@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'bio.dart';
 import 'net.dart';
 import 'store.dart';
 import 'widgets.dart';
@@ -324,7 +325,64 @@ class _SettingsPageState extends State<SettingsPage> {
   late final List<(TextEditingController, TextEditingController)> _wallets = [
     for (final w in st.settings.wallets) (TextEditingController(text: w.name), TextEditingController(text: w.number))
   ];
-  bool _busy = false;
+  bool _busy = false, _bioCan = false, _bioOn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      final can = await Bio.available(), on = await Bio.enabled();
+      if (mounted) {
+        setState(() {
+          _bioCan = can;
+          _bioOn = on;
+        });
+      }
+    }();
+  }
+
+  Future<void> _toggleBio(bool on) async {
+    if (!on) {
+      await Bio.disable();
+      setState(() => _bioOn = false);
+      return;
+    }
+    String pin = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('أدخل الرقم السري لتفعيل البصمة'),
+            content: PinPad(
+              value: pin,
+              onChanged: (v) => set(() => pin = v),
+              onDone: () async {
+                final good = await LicenseSigner.unseal(st.sealed!, pin) != null;
+                if (d.mounted) Navigator.pop(d, good);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok != true) {
+      if (ok == false && mounted) toast(context, 'الرقم السري غير صحيح', bad: true);
+      return;
+    }
+    await Bio.enable(pin);
+    final back = await Bio.unlock();
+    if (back != pin) {
+      await Bio.disable();
+      if (mounted) toast(context, 'لم يتم التحقق بالبصمة، لم تُفعَّل.', bad: true);
+      return;
+    }
+    if (mounted) {
+      setState(() => _bioOn = true);
+      toast(context, 'تم تفعيل الدخول بالبصمة');
+    }
+  }
 
   Future<void> _save({bool quiet = false}) async {
     final s = st.settings;
@@ -396,6 +454,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   return;
                 }
                 final ok = await st.changePin(old, pin);
+                if (ok && await Bio.enabled()) await Bio.enable(pin);
                 if (!d.mounted) return;
                 Navigator.pop(d);
                 if (mounted) toast(context, ok ? 'تم تغيير الرقم السري. اعمل نسخة احتياطية جديدة.' : 'الرقم السري الحالي غير صحيح', bad: !ok);
@@ -491,6 +550,15 @@ class _SettingsPageState extends State<SettingsPage> {
               label: const Text('تصدير المشتركين (Excel)')),
           OutlinedButton.icon(onPressed: _changePin, icon: const Icon(Icons.password_rounded), label: const Text('تغيير الرقم السري')),
         ]),
+        if (_bioCan)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.fingerprint_rounded, color: K.gold),
+            title: const Text('الدخول بالبصمة'),
+            subtitle: Text(Platform.isWindows ? 'بصمة أو وجه أو رقم Windows Hello' : 'بصمة الإصبع أو الوجه أو قفل الجهاز', style: const TextStyle(color: K.muted)),
+            value: _bioOn,
+            onChanged: _toggleBio,
+          ),
         const SizedBox(height: 8),
         const Text('النسخة الاحتياطية فيها المفتاح مقفولًا بالرقم السري، وكل المشتركين. احفظها خارج الجهاز (فلاشة أو بريدك). تُستعاد على جهاز جديد من شاشة أول تشغيل.',
             style: TextStyle(color: K.muted, height: 1.5, fontSize: 12.5)),

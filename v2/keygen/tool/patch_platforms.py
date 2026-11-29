@@ -14,11 +14,11 @@ MAIN_ACTIVITY = """package PKG
 
 import android.content.Intent
 import android.net.Uri
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cc/native").setMethodCallHandler { call, result ->
@@ -44,6 +44,9 @@ def patch_android() -> None:
     s = man.read_text(encoding="utf-8")
     if "android.permission.INTERNET" not in s:
         s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+    # fingerprint / face to open the generator
+    if "USE_BIOMETRIC" not in s:
+        s = s.replace("<application", '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application', 1)
     s = re.sub(r'android:label="[^"]*"', 'android:label="مولّد الأكواد"', s, count=1)
     man.write_text(s, encoding="utf-8")
     for kt in (APP / "android/app/src/main").rglob("MainActivity.kt"):

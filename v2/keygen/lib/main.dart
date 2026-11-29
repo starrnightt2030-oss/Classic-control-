@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'bio.dart';
 import 'issue_page.dart';
 import 'pages.dart';
 import 'store.dart';
@@ -134,15 +135,46 @@ class PinPage extends StatefulWidget {
 
 class _PinPageState extends State<PinPage> {
   String _pin = '';
-  bool _busy = false;
+  bool _busy = false, _bio = false;
   int _wrong = 0;
 
-  Future<void> _done() async {
+  @override
+  void initState() {
+    super.initState();
+    _startBio();
+  }
+
+  Future<void> _startBio() async {
+    final on = await Bio.enabled() && await Bio.available();
+    if (!mounted || !on) return;
+    setState(() => _bio = true);
+    await _useBio();
+  }
+
+  Future<void> _useBio() async {
+    final pin = await Bio.unlock();
+    if (pin == null || !mounted) return;
+    _pin = pin;
+    await _done(fromBio: true);
+  }
+
+  Future<void> _done({bool fromBio = false}) async {
     setState(() => _busy = true);
     final ok = await Store.instance.unlock(_pin);
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage()));
+      return;
+    }
+    if (fromBio) {
+      // the PIN kept for the fingerprint no longer opens the key (changed elsewhere)
+      await Bio.disable();
+      setState(() {
+        _busy = false;
+        _bio = false;
+        _pin = '';
+      });
+      if (mounted) toast(context, 'أدخل الرقم السري، ثم فعّل البصمة من جديد من الإعدادات.', bad: true);
       return;
     }
     _wrong++;
@@ -167,9 +199,17 @@ class _PinPageState extends State<PinPage> {
             const SizedBox(height: 10),
             const Text('مولّد الأكواد', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
             const SizedBox(height: 6),
-            const Text('أدخل الرقم السري', style: TextStyle(color: K.text2)),
+            Text(_bio ? 'استخدم البصمة أو أدخل الرقم السري' : 'أدخل الرقم السري', style: const TextStyle(color: K.text2)),
             const SizedBox(height: 20),
             if (_busy) const Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator()) else PinPad(value: _pin, onChanged: (v) => setState(() => _pin = v), onDone: _done),
+            if (_bio && !_busy) ...[
+              const SizedBox(height: 14),
+              FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14)),
+                  onPressed: _useBio,
+                  icon: const Icon(Icons.fingerprint_rounded, size: 30),
+                  label: const Text('الدخول بالبصمة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+            ],
           ])),
         ),
       );

@@ -23,6 +23,9 @@ class _LicenseGateState extends State<LicenseGate> {
   final lic = LicenseService.instance;
   bool _renew = false, _hideBar = false;
 
+  /// the trial notice: once each time the app starts
+  bool _notice = true;
+
   @override
   void initState() {
     super.initState();
@@ -42,9 +45,10 @@ class _LicenseGateState extends State<LicenseGate> {
     if (!lic.enabled) return widget.child;
     final locked = !lic.ready || !lic.open;
     final left = lic.daysLeft;
-    final showBar = !locked && !_hideBar && left != null && left <= 3;
+    final showNotice = !locked && !_renew && _notice && lic.state == LicenseState.trial;
+    final showBar = !locked && !showNotice && !_hideBar && left != null && left <= 3;
     return Stack(children: [
-      Offstage(offstage: locked, child: TickerMode(enabled: !locked && !_renew, child: widget.child)),
+      Offstage(offstage: locked, child: TickerMode(enabled: !locked && !_renew && !showNotice, child: widget.child)),
       if (showBar)
         Positioned(
           left: 0,
@@ -77,6 +81,19 @@ class _LicenseGateState extends State<LicenseGate> {
             ),
           ),
         ),
+      if (showNotice)
+        Positioned.fill(
+          child: Overlay(initialEntries: [
+            OverlayEntry(
+                builder: (_) => TrialNotice(
+                      onContinue: () => setState(() => _notice = false),
+                      onSubscribe: () => setState(() {
+                        _notice = false;
+                        _renew = true;
+                      }),
+                    )),
+          ]),
+        ),
       if (locked || _renew)
         Positioned.fill(
           // its own overlay: the lock screen sits above the app's navigator
@@ -87,6 +104,111 @@ class _LicenseGateState extends State<LicenseGate> {
           ]),
         ),
     ]);
+  }
+}
+
+/// shown each time the app starts during the free trial: days left, how to subscribe
+class TrialNotice extends StatelessWidget {
+  final VoidCallback onContinue, onSubscribe;
+  const TrialNotice({super.key, required this.onContinue, required this.onSubscribe});
+
+  @override
+  Widget build(BuildContext context) {
+    final lic = LicenseService.instance;
+    final cfg = lic.config;
+    final left = lic.daysLeft ?? 0;
+    final days = left <= 0 ? 'تنتهي اليوم' : 'يتبقى منها $left ${left == 1 ? 'يوم' : (left == 2 ? 'يومان' : (left <= 10 ? 'أيام' : 'يومًا'))}';
+    final until = lic.code?.expiry;
+    String money(num v) => '${v % 1 == 0 ? v.toInt() : v} ${cfg.currency}';
+    final wa = cfg.whatsapp.replaceAll(RegExp(r'\D'), '');
+    Widget line(IconData icon, String label, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(children: [
+            Icon(icon, size: 18, color: CC.accentSoft),
+            const SizedBox(width: 8),
+            Text('$label: ', style: const TextStyle(color: CC.text2)),
+            Expanded(
+                child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(value, textAlign: TextAlign.right, style: const TextStyle(fontFamily: CC.mono, fontWeight: FontWeight.w800)))),
+            IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'نسخ',
+                onPressed: () => Clipboard.setData(ClipboardData(text: value)),
+                icon: const Icon(Icons.copy_rounded, size: 18)),
+          ]),
+        );
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Material(
+        color: const Color(0xCC03060F),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(18),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Glass(
+                  radius: 24,
+                  tint: const Color(0xF20C1530),
+                  padding: const EdgeInsets.all(20),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const Icon(Icons.card_giftcard_rounded, size: 52, color: CC.gold),
+                    const SizedBox(height: 8),
+                    const Text('أنت تستخدم النسخة التجريبية المجانية', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text(days, textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: CC.gold)),
+                    if (until != null)
+                      Text('حتى ${until.toLocal().year}/${until.toLocal().month}/${until.toLocal().day}', textAlign: TextAlign.center, style: const TextStyle(color: CC.muted)),
+                    const SizedBox(height: 8),
+                    const Text('كل المميزات مفتوحة لك طوال الفترة التجريبية. ولمتابعة الاستخدام بعدها اطلب نسختك الكاملة:',
+                        textAlign: TextAlign.center, style: TextStyle(color: CC.text2, height: 1.6)),
+                    const Divider(height: 24, color: CC.line),
+                    if (cfg.prices.isNotEmpty) ...[
+                      Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+                        for (final p in Plan.paid)
+                          if (cfg.prices[p] != null)
+                            Chip(label: Text('${p.nameAr}: ${money(cfg.prices[p]!)}'), backgroundColor: CC.surface2, side: const BorderSide(color: CC.line2)),
+                      ]),
+                      const SizedBox(height: 10),
+                    ],
+                    if (wa.isNotEmpty) line(Icons.chat_rounded, 'واتساب', cfg.whatsapp),
+                    if (cfg.instapay.isNotEmpty) line(Icons.account_balance_rounded, 'إنستا باي', cfg.instapay),
+                    for (final w in cfg.wallets) line(Icons.account_balance_wallet_rounded, w.name, w.number),
+                    if (cfg.note.isNotEmpty) Text(cfg.note, textAlign: TextAlign.center, style: const TextStyle(color: CC.text2, height: 1.5)),
+                    const SizedBox(height: 14),
+                    Row(children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1FA463), padding: const EdgeInsets.symmetric(vertical: 13)),
+                          onPressed: wa.isEmpty
+                              ? onSubscribe
+                              : () => Native.openUrl(lic.whatsappUrl('السلام عليكم، أريد الاشتراك في النسخة الكاملة من تطبيق ${AppInfo.brandEn}.\nرقم الجهاز: ${lic.deviceText}')),
+                          icon: const Icon(Icons.chat_rounded),
+                          label: const Text('اطلب النسخة الكاملة', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
+                          onPressed: onSubscribe,
+                          icon: const Icon(Icons.vpn_key_rounded),
+                          label: const Text('لدي كود تفعيل'),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    TextButton(onPressed: onContinue, child: const Text('متابعة التجربة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+                    Text('رقم جهازك: ${lic.deviceText}', textAlign: TextAlign.center, style: const TextStyle(color: CC.muted, fontSize: 12)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

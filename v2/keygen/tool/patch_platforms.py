@@ -5,8 +5,10 @@
 """
 import pathlib
 import re
+import shutil
 
 APP = pathlib.Path(__file__).resolve().parent.parent
+ICON = APP / "tool" / "icon"
 
 MAIN_ACTIVITY = """package PKG
 
@@ -47,6 +49,11 @@ def patch_android() -> None:
     for kt in (APP / "android/app/src/main").rglob("MainActivity.kt"):
         pkg = re.search(r"^package\s+([\w.]+)", kt.read_text(encoding="utf-8"), re.M).group(1)
         kt.write_text(MAIN_ACTIVITY.replace("PKG", pkg), encoding="utf-8")
+    res = APP / "android/app/src/main/res"
+    for folder, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+        d = res / f"mipmap-{folder}"
+        if d.exists():
+            shutil.copy2(ICON / f"ic_{size}.png", d / "ic_launcher.png")
     print("android patched")
 
 
@@ -58,6 +65,9 @@ def patch_windows() -> None:
     s = re.sub(r'window\.Create\(L"[^"]*"', 'window.Create(L"CC Keygen"', s)
     s = re.sub(r"Win32Window::Size size\(\d+, \d+\)", "Win32Window::Size size(1200, 820)", s)
     main_cpp.write_text(s, encoding="utf-8")
+    ico = APP / "windows/runner/resources/app_icon.ico"
+    if ico.parent.exists():
+        shutil.copy2(ICON / "app_icon.ico", ico)
     print("windows patched")
 
 

@@ -74,8 +74,9 @@ void main() {
   });
 
   test('a pasted WhatsApp message gives device, name and phone', () {
-    const msg = 'السلام عليكم، أريد كود التجربة المجانية لتطبيق Control Academy.\nرقم الجهاز: 7K4QZ-92XMB\nالاسم: محمد علي\n01098765432';
-    expect(findDevice(msg), '7K4QZ-92XMB');
+    final dev = formatDevice(deviceBytes('a:phone'));
+    final msg = 'السلام عليكم، أريد كود التجربة المجانية لتطبيق Control Academy.\nرقم الجهاز: $dev\nالاسم: محمد علي\n01098765432';
+    expect(findDevice(msg), dev);
     final (n, p) = findNamePhone(msg);
     expect(n, 'محمد علي');
     expect(p, '01098765432');

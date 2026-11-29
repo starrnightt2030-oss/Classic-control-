@@ -1,0 +1,41 @@
+name: v2 snapshot release (keep a build under its own name)
+
+# Push a tag named v2-snapshot-<name>-<build>, e.g. v2-snapshot-free-67: the files of
+# release v2-app-build-<build> are copied into a release of their own named after
+# <name>, so that build stays available whatever comes later.
+on:
+  push:
+    tags: ['v2-snapshot-*']
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Copy the build's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          BUILD="${TAG##*-}"
+          REST="${TAG#v2-snapshot-}"; NAME="${REST%-*}"
+          echo "NAME=$NAME" >> $GITHUB_ENV; echo "BUILD=$BUILD" >> $GITHUB_ENV
+          mkdir dist
+          gh release download "v2-app-build-$BUILD" -R "${{ github.repository }}" -D dist -p 'ClassicControl-Android.apk' -p 'ClassicControl-Windows.zip'
+          mv dist/ClassicControl-Android.apk "dist/ControlAcademy-$NAME-b$BUILD-Android.apk"
+          mv dist/ClassicControl-Windows.zip "dist/ControlAcademy-$NAME-b$BUILD-Windows.zip"
+          ls -la dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "نسخة محفوظة: ${{ env.NAME }} (build ${{ env.BUILD }})"
+          prerelease: false
+          make_latest: false
+          body: |
+            نسخة محفوظة من build ${{ env.BUILD }} باسم «${{ env.NAME }}»، لا تتغير مع النسخ الجديدة.
+            - free = التطبيق بحالته قبل نظام التفعيل والاشتراكات، كل المميزات مفتوحة.
+            - Android: ملف .apk — Windows: فك ضغط ملف .zip كله في فولدر وشغّل classic_control.exe.
+            ملاحظة: التحديث التلقائي داخل هذه النسخة يقترح أحدث نسخة تجريبية؛ لإبقائها كما هي لا تقبل التحديث.
+          files: dist/*

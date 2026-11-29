@@ -1,0 +1,8 @@
+test/lines_test.dart
+test/sim_test.dart
+test/schem_test.dart
+test/schem_symbols_test.dart
+test/lab_test.dart
+test/plant_test.dart
+test/sim_screens_test.dart
+test/quiz_test.dart

@@ -1264,17 +1264,23 @@ def pack2():
 
 
 def slab(p0, p1, width, thick, m, g="frame", bw=0.003):
-    """a flat bar from p0 to p1 (its width across Y, its thickness up)"""
+    """a flat bar from p0 to p1 (its width across Y, its thickness up), built from its corners"""
     p0, p1 = Vector(p0), Vector(p1)
-    v = p1 - p0
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(p0 + p1) / 2)
-    o = bpy.context.object
-    o.scale = (v.length, width, thick)
-    bpy.ops.object.transform_apply(scale=True)
-    o.rotation_mode = "QUATERNION"
-    o.rotation_quaternion = Vector((1, 0, 0)).rotation_difference(v.normalized())
-    bpy.ops.object.transform_apply(rotation=True)
-    lib.finish(o, bw, mats=[m])
+    v = (p1 - p0).normalized()
+    side = Vector((0, 1, 0)) * (width / 2)
+    up = v.cross(Vector((0, 1, 0))).normalized()
+    if up.z < 0:
+        up = -up
+    up *= thick / 2
+    vs = [p + a * side + b * up for p in (p0, p1) for a in (-1, 1) for b in (-1, 1)]
+    faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    me = bpy.data.meshes.new("slab")
+    me.from_pydata([tuple(x) for x in vs], [], faces)
+    me.update()
+    o = bpy.data.objects.new("slab", me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    lib.finish(o, bw, mats=[m], smooth=False)
     G[g].append(o)
     return o
 

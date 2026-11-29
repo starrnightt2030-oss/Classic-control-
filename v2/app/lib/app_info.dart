@@ -9,7 +9,5 @@ class AppInfo {
   /// CI build number (`--dart-define=APP_BUILD=N`); 0 in development builds
   static const buildNumber = int.fromEnvironment('APP_BUILD');
   static const developer = 'Mohamed-Eldawly';
-  static const organization = 'مركز تدريب شركة ترسانة الإسكندرية';
-  static const organizationEn = 'Alexandria Shipyard · Training Center';
-  static const orgLogo = 'assets/images/org_logo.webp';
+  static const logo = 'assets/images/logo_small.webp';
 }

@@ -175,10 +175,8 @@ class _IntroPageState extends State<IntroPage> with SingleTickerProviderStateMix
                     offset: Offset(0, 12 * (1 - credits)),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Row(mainAxisSize: MainAxisSize.min, children: [
-                        ClipOval(child: Image.asset(AppInfo.orgLogo, width: 40, height: 40, errorBuilder: (_, __, ___) => const SizedBox(width: 40, height: 40))),
-                        const SizedBox(width: 10),
                         const Flexible(
-                            child: Text(AppInfo.organization,
+                            child: Text('تطوير: ${AppInfo.developer}',
                                 style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, fontSize: 13, color: Color(0xFFC9D4DB)), overflow: TextOverflow.ellipsis)),
                       ]),
                       const SizedBox(height: 6),

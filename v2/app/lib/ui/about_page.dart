@@ -41,12 +41,12 @@ class _AboutPageState extends State<AboutPage> {
           padding: const EdgeInsets.all(14),
           decoration: panelBox(),
           child: Row(children: [
-            Image.asset(AppInfo.orgLogo, width: 58, height: 58),
+            Image.asset(AppInfo.logo, width: 58, height: 58, errorBuilder: (_, __, ___) => const SizedBox(width: 58, height: 58)),
             const SizedBox(width: 14),
             const Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(AppInfo.organization, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                Text(AppInfo.organizationEn, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: CC.muted)),
+                Text(AppInfo.brandAr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(AppInfo.brandEn, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: CC.muted)),
                 SizedBox(height: 4),
                 Text('تطوير: ${AppInfo.developer}', style: TextStyle(fontSize: 13.5, color: CC.amber, fontWeight: FontWeight.w700)),
               ]),

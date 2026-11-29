@@ -194,6 +194,12 @@ final Map<String, CompType> kTypes = {
       key: 'aux', nameAr: 'بلوك مساعد', w: 80, h: 60,
       terms: (_) => _t(const [Term('53', 0, 0, 't'), Term('61', 0, 0, 't'), Term('71', 0, 0, 't'), Term('83', 0, 0, 't'), Term('54', 0, 0, 'b'), Term('62', 0, 0, 'b'), Term('72', 0, 0, 'b'), Term('84', 0, 0, 'b')]),
       links: (c) => c.s.on ? [['53', '54'], ['83', '84']] : [['61', '62'], ['71', '72']]),
+  // pulse counter: every rising edge on A1-A2 counts one; voltage on R (against the
+  // common A2) resets to zero. Contact 15-18 closes (15-16 opens) once the count reaches N.
+  'counter': CompType(
+      key: 'counter', nameAr: 'عداد نبضات', w: 78, h: 150, coil: const ['A1', 'A2'], rated: (_) => 230, wide: true,
+      terms: (_) => _t(const [Term('A1', 18, 12, 't'), Term('R', 40, 12, 't'), Term('15', 62, 12, 't'), Term('A2', 14, 138, 'b'), Term('16', 39, 138, 'b'), Term('18', 64, 138, 'b')]),
+      links: (c) => c.s.sw ? [['15', '18']] : [['15', '16']]),
   'tsd': CompType(
       key: 'tsd', nameAr: 'مؤقت ستار دلتا', w: 80, h: 120, coil: const ['A1', 'A2'], rated: (_) => 230, wide: true,
       terms: (_) => _t(const [Term('A1', 0, 0, 't'), Term('A2', 0, 0, 'b'), Term('17', 0, 0, 't'), Term('18', 0, 0, 'b'), Term('28', 0, 0, 'b')]),
@@ -244,6 +250,9 @@ class CompState {
   // timer
   bool sw = false;
   double el = 0;
+  // counter
+  int cnt = 0;
+  bool rst = false;
   // overload
   double heat = 0, current = 0;
   // stations
@@ -293,6 +302,8 @@ class Comp {
       case 'timer':
         this.p['mode'] ??= 'on';
         this.p['T'] ??= 3.0;
+      case 'counter':
+        this.p['N'] ??= 6;
       case 'ol':
         this.p['set'] ??= 8.5;
       case 'motor':
@@ -692,6 +703,8 @@ class Lab {
           active = false;
         } else if (host.type == 'timer') {
           active = kind.startsWith('T') ? host.s.sw : host.s.on;
+        } else if (host.type == 'counter') {
+          active = host.s.sw;
         } else if (host.type == 'ol') {
           active = host.s.trip;
         } else if (host.type == 'ls' || host.type == 'prox') {
@@ -763,10 +776,34 @@ class Lab {
               c.s.el = 0;
             }
           }
+        } else if (c.type == 'counter') {
+          if (nv != c.s.on) {
+            c.s.on = nv;
+            changed = true;
+            if (nv && !c.s.rst) {
+              c.s.cnt++;
+              emit(SimEvent('cnt', c.id, {'n': c.s.cnt}));
+            }
+          }
         } else if (nv != c.s.on) {
           c.s.on = nv;
           changed = true;
           emit(SimEvent(nv ? 'kon' : 'koff', c.id, {'type': c.type}));
+        }
+      }
+      for (final c in comps) {
+        if (c.type != 'counter') continue;
+        final rst = !c.s.dead && n.vAcross('${c.id}.R', '${c.id}.A2') >= coilWindow(c)[0];
+        if (rst != c.s.rst) {
+          c.s.rst = rst;
+          if (rst && c.s.cnt != 0) emit(SimEvent('cnt', c.id, {'n': 0}));
+        }
+        if (rst) c.s.cnt = 0;
+        final sw = c.s.cnt >= c.num_('N').round();
+        if (sw != c.s.sw) {
+          c.s.sw = sw;
+          changed = true;
+          emit(SimEvent('tsw', c.id));
         }
       }
       if (!changed) {

@@ -152,6 +152,8 @@ class SchemDoc {
       if (kind != null) {
         if (kind.startsWith('OL') && e != 'ol') continue;
         if (kind.startsWith('T') && e != 'timer') continue;
+        if (kind.startsWith('C') && e != 'counter') continue;
+        if ((kind == 'NO' || kind == 'NC' || kind.startsWith('T')) && e == 'counter') continue;
         if ((kind == 'NO' || kind == 'NC') && e == 'ol') continue;
       }
       if (!out.contains(s.tag)) out.add(s.tag);
@@ -214,6 +216,10 @@ class SchemDoc {
           out[s.id] = '67-68';
         case 'TNC':
           out[s.id] = '55-56';
+        case 'CNO':
+          out[s.id] = '15-18';
+        case 'CNC':
+          out[s.id] = '15-16';
         case 'NO':
           final n = (no[s.tag] = (no[s.tag] ?? 0) + 1);
           out[s.id] = '${n}3-${n}4';
@@ -343,6 +349,8 @@ class SchemDoc {
           return 'ملف ${(p['coilV'] as num?)?.round() ?? 220} فولت';
         case 'timer':
           return '${p['mode'] == 'off' ? 'تأخير فصل' : 'تأخير توصيل'} · ${(p['T'] as num?)?.round() ?? 5} ث';
+        case 'counter':
+          return 'العدد المضبوط ${(p['N'] as num?)?.round() ?? 6}';
         case 'ol':
           return 'ضبط ${(p['set'] as num?)?.toStringAsFixed(1) ?? '8.5'} أمبير';
         case 'lamp':
@@ -362,6 +370,7 @@ class SchemDoc {
       if (s.sym == 'coil_ka') name = 'مرحّل مساعد';
       if (s.sym == 'coil_kt' || s.sym == 'coil_kto') name = 'مؤقت زمني';
       if (s.sym == 'ol3') name = 'أوفرلود حراري';
+      if (s.sym == 'coil_cnt' || s.sym == 'coil_cntr') name = 'عداد نبضات';
       final aux = syms.where((o) => o.tag == s.tag && o.d.role == SymRole.contact).length;
       var sp = spec(kc ? syms.firstWhere((o) => o.tag == s.tag && o.sym == 'coil_kc', orElse: () => s) : s);
       if (aux > 0) sp = '$sp${sp.isEmpty ? '' : ' · '}$aux تلامس مساعد';

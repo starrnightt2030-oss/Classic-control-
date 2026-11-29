@@ -36,7 +36,7 @@ LabExercise buildExercise(Circuit c) {
   // ---- plate: rails of DIN devices
   final rows = <List<Comp>>[[], []];
   for (final x in comps) {
-    if (const {'sup', 'mcb3', 'mcb1', 'relay', 'timer'}.contains(x.type)) rows[0].add(x);
+    if (const {'sup', 'mcb3', 'mcb1', 'relay', 'timer', 'counter'}.contains(x.type)) rows[0].add(x);
     if (x.type == 'kc') rows[1].add(x);
   }
   const railGap = 200.0;
@@ -57,7 +57,7 @@ LabExercise buildExercise(Circuit c) {
       newRail();
     }
     final id = cp.type == 'sup' ? 'X0' : cp.id;
-    add(def, id, x, railY - h(def) / 2, p: cp.type == 'timer' ? {'mode': cp.p['mode'], 'T': cp.p['T']} : null);
+    add(def, id, x, railY - h(def) / 2, p: cp.type == 'timer' ? {'mode': cp.p['mode'], 'T': cp.p['T']} : (cp.type == 'counter' ? {'N': cp.p['N']} : null));
     x += w(def) + 14;
   }
   railY += railGap;

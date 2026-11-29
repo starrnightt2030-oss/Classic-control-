@@ -515,14 +515,14 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
         tag = key;
       case SymRole.contact:
       case SymRole.hostPart:
-        final hosts = doc.hostTags(kind: d.role == SymRole.hostPart ? 'NO' : d.kind);
+        final hosts = doc.hostTags(kind: d.role == SymRole.hostPart ? (d.engine == 'counter' ? 'CNO' : 'NO') : d.kind);
         final selS = sel == null ? null : doc.byId(sel!);
         if (selS != null && hosts.contains(selS.tag)) {
           tag = selS.tag;
         } else if (hosts.isNotEmpty) {
           tag = hosts.last;
         } else {
-          tag = d.kind.startsWith('OL') ? 'F1' : (d.kind.startsWith('T') ? 'KT1' : 'K1');
+          tag = d.kind.startsWith('OL') ? 'F1' : (d.kind.startsWith('T') ? 'KT1' : (d.kind.startsWith('C') || d.engine == 'counter' ? 'KC1' : 'K1'));
         }
       case SymRole.host:
         // a coil for main contacts already on the sheet takes their tag
@@ -1676,6 +1676,10 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
                 const SizedBox(height: 10),
                 Text('الزمن: ${((s.p['T'] ?? 5) as num).round()} ثانية', style: const TextStyle(color: CC.text2)),
                 Slider(min: 1, max: 30, divisions: 29, value: ((s.p['T'] ?? 5) as num).toDouble(), onChanged: (v) => upd('T', v)),
+              ],
+              if (e == 'counter' && role == SymRole.host) ...[
+                Text('العدد المضبوط: ${((s.p['N'] ?? 6) as num).round()} نبضة', style: const TextStyle(color: CC.text2)),
+                Slider(min: 1, max: 20, divisions: 19, value: ((s.p['N'] ?? 6) as num).toDouble(), onChanged: (v) => upd('N', v.round())),
               ],
               if (e == 'lamp') ...[
                 if (s.sym == 'lamp') ...[

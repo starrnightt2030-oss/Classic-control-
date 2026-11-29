@@ -149,10 +149,12 @@ void main() {
     press(b, 'S1');
     expect(until(b, () => motorRunning(b, 'M1') && motorRunning(b, 'M2')), isTrue);
     press(b, 'S0');
-    b.run(1.5);
-    expect(motorStopped(b, 'M1'), isTrue);
+    b.run(0.5);
+    expect(isOn(b, 'K1'), isFalse);
+    expect(isOn(b, 'K2'), isTrue, reason: 'the fan keeps running after the stop');
+    expect(until(b, () => motorStopped(b, 'M1'), timeout: 7), isTrue);
     expect(isOn(b, 'K2'), isTrue);
-    expect(until(b, () => motorStopped(b, 'M2'), timeout: 12), isTrue);
+    expect(until(b, () => motorStopped(b, 'M2'), timeout: 16), isTrue);
 
     final c = powered('c_restart_lock');
     expect(c['H2'].s.v, lessThan(50));
@@ -169,6 +171,35 @@ void main() {
     expect(until(c, () => c['H2'].s.v < 50, timeout: 10), isTrue);
     press(c, 'S1');
     expect(until(c, () => motorRunning(c, 'M1')), isTrue);
+  });
+
+  test('counter: counts rising edges, stops at preset, resets', () {
+    final l = powered('c_count');
+    press(l, 'S2');
+    l.run(0.3);
+    expect(l['KC1'].s.cnt, 0, reason: 'no count while the belt is stopped');
+    press(l, 'S1');
+    expect(until(l, () => motorRunning(l, 'M1')), isTrue);
+    for (var i = 0; i < 5; i++) {
+      press(l, 'S2', hold: 0.6);
+      l.run(0.3);
+    }
+    expect(l['KC1'].s.cnt, 5);
+    expect(isOn(l, 'K1'), isTrue);
+    press(l, 'S2');
+    l.run(0.3);
+    expect(l['KC1'].s.cnt, 6);
+    expect(until(l, () => motorStopped(l, 'M1')), isTrue);
+    expect(l['H2'].s.v, greaterThan(150));
+    press(l, 'S1');
+    l.run(0.3);
+    expect(isOn(l, 'K1'), isFalse);
+    press(l, 'S3');
+    l.run(0.3);
+    expect(l['KC1'].s.cnt, 0);
+    expect(l['H2'].s.v, lessThan(50));
+    press(l, 'S1');
+    expect(until(l, () => motorRunning(l, 'M1')), isTrue);
   });
 
   test('sequence: second only after first', () {

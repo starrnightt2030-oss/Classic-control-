@@ -124,7 +124,7 @@ const kLabCategories = [
   LabCategory('التغذية', 0xFF35E08A, ['supply', 'supply_iso', 'supply1', 'trafo', 'psu']),
   LabCategory('الحماية', 0xFFFF5A64, ['mcb1', 'mcb2', 'mcb3', 'mcb4', 'mpcb', 'rccb', 'fuse']),
   LabCategory('الكونتاكتورات', 0xFF4FD8FF, ['kc', 'kc_rev', 'aux', 'ol', 'ol_free']),
-  LabCategory('المرحلات والمؤقتات', 0xFF3D8BFF, ['relay', 'timer', 'tsd', 'phr']),
+  LabCategory('المرحلات والمؤقتات', 0xFF3D8BFF, ['relay', 'timer', 'counter', 'tsd', 'phr']),
   LabCategory('الضواغط والإشارة', 0xFFB07CFF, ['pb_green', 'pb_red', 'pb_black', 'estop', 'selector', 'lamp_green', 'lamp_red', 'lamp_amber', 'siren']),
   LabCategory('المحركات', 0xFFC9A27E, ['motor', 'motor_d', 'motor_s', 'motor1']),
   LabCategory('الآلات والحساسات', 0xFF4FD8FF, ['mach_belt', 'mach_fan', 'mach_gate', 'mach_crusher', 'mach_crane', 'mach_oven', 'mach_mixer', 'mach_tank2', 'mach_washer', 'mach_hpress', 'mach_line3', 'mach_cart', 'mach_hoist', 'mach_lift', 'mach_tank', 'mach_sort', 'mach_press', 'mach_fill', 'limit']),
@@ -190,6 +190,9 @@ final Map<String, LabPartDef> kLabParts = {
     const LabPartDef(
         key: 'timer', nameAr: 'مؤقت إلكتروني', category: 'المرحلات والمؤقتات', sprite: 'timer_din', engine: 'timer', prefix: 'KT',
         terms: {'A1': 'A1', 'A2': 'A2', '15': '15', '16': '16', '18': '18'}, params: {'mode': 'on', 'T': 5.0}),
+    const LabPartDef(
+        key: 'counter', nameAr: 'عداد نبضات (عدّ A1-A2، تصفير R)', category: 'المرحلات والمؤقتات', sprite: 'timer_din', engine: 'counter', prefix: 'KC',
+        terms: {'A1': 'A1', 'A3': 'R', 'A2': 'A2', '15': '15', '16': '16', '18': '18'}, params: {'N': 6}),
     const LabPartDef(
         key: 'tsd', nameAr: 'مؤقت ستار دلتا', category: 'المرحلات والمؤقتات', sprite: 'timer_star_delta', engine: 'tsd', prefix: 'KT',
         terms: {'A1': 'A1', 'A2': 'A2', '17': '17', '18': '18', '28': '28'}, params: {'T': 5.0}),

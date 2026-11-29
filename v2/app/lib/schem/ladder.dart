@@ -35,6 +35,10 @@ E lsNc(String t) => E('ls_nc', t);
 E coil(String t, [double v = 220]) => E('coil_kc', t, {'coilV': v});
 E relay(String t) => E('coil_ka', t);
 E timer(String t, String mode, double s) => E(mode == 'off' ? 'coil_kto' : 'coil_kt', t, {'mode': mode, 'T': s});
+E counter(String t, int n) => E('coil_cnt', t, {'N': n});
+E counterReset(String t) => E('coil_cntr', t);
+E cno(String t) => E('cno', t, const {'no': '15-18'});
+E cnc(String t) => E('cnc', t, const {'no': '15-16'});
 E lamp(String t, String col) => E('lamp', t, {'col': col});
 E prox(String t) => E('prox_ind', t);
 E photo(String t) => E('photo', t);
@@ -368,7 +372,7 @@ final List<ReadyCircuit> kReady = [
             olnc('F3'),
             Par([
               [stop('S0'), ..._latch('S1', 'K1'), Par([[coil('K1')], [lamp('H1', 'g')]])],
-              [no('K1', '53-54'), timer('KT1', 'off', 6)],
+              [no('K1', '53-54'), timer('KT1', 'off', 10)],
               [tno('KT1'), Par([[coil('K2')], [lamp('H2', 'b')]])],
             ]),
           ])),
@@ -379,6 +383,16 @@ final List<ReadyCircuit> kReady = [
               [stop('S0'), Par([[tnc('KT1'), start('S1')], [no('K1', '13-14')]]), Par([[coil('K1')], [lamp('H1', 'g')]])],
               [no('K1', '53-54'), timer('KT1', 'off', 6)],
               [tno('KT1'), nc('K1', '61-62'), lamp('H2', 'y')],
+            ]),
+          ])),
+  ReadyCircuit('c_count', 'دوائر المؤقت', 'عدّ القطع بعداد نبضات وإيقاف السير عند تمام العدد', 'كل قطعة (S2) نبضة للعداد KC1. عند 6 تُفتح 15-16 فيقف السير وتُغلق 15-18 فتضيء H2. وS3 يصفّر من الطرف R.',
+      () => _make('عدّ القطع', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            Par([
+              [stop('S0'), cnc('KC1'), ..._latch('S1', 'K1'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+              [no('K1', '53-54'), start('S2'), counter('KC1', 6)],
+              [start('S3'), counterReset('KC1')],
+              [cno('KC1'), lamp('H2', 'y')],
             ]),
           ])),
   ReadyCircuit('c_seq_on', 'تشغيل أكثر من محرك', 'محركان: لا يعمل الثاني إلا إذا كان الأول يعمل', 'نقطة مفتوحة من K1 على التوالي مع ملف K2.',

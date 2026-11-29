@@ -20,6 +20,7 @@ SymLook? lookOf(SPlaced s, SchemSim? sim) {
     case SymRole.contact:
       return SymLook(closed: c?.s.on ?? false);
     case SymRole.hostPart:
+      if (s.sym == 'coil_cntr') return SymLook(energised: c?.s.rst ?? false, note: (c?.s.rst ?? false) ? 'RESET' : null);
       return SymLook(closed: c?.s.on ?? false);
     case SymRole.host:
       if (c == null) return const SymLook();
@@ -27,7 +28,8 @@ SymLook? lookOf(SPlaced s, SchemSim? sim) {
         return SymLook(fault: c.s.trip, note: c.s.trip ? 'TRIP' : '${c.s.current.toStringAsFixed(1)} / ${c.num_('set').toStringAsFixed(1)} A');
       }
       String? note;
-      if (c.type == 'timer' && c.s.on) note = '${math.min(c.s.el, c.num_('T')).toStringAsFixed(1)}s';
+      if (c.type == 'timer' && (c.p['mode'] == 'off' ? (!c.s.on && c.s.sw) : c.s.on)) note = '${math.min(c.s.el, c.num_('T')).toStringAsFixed(1)}s';
+      if (c.type == 'counter') note = '${c.s.cnt} / ${c.num_('N').round()}';
       if (c.s.hum) note = 'HUM';
       if (c.s.dead) note = 'BURNT';
       return SymLook(energised: c.s.on, fault: c.s.hum || c.s.dead, note: note);

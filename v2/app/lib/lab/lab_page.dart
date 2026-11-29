@@ -1217,7 +1217,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       final pair = {ta, tb};
       if (c != null && c.t.coil != null && pair.containsAll(c.t.coil!)) {
         if (c.s.fault == 'coil_open' || c.s.dead) return ('OL', 'الملف مقطوع: ${_pretty(a)} ↔ ${_pretty(b)}');
-        final r = c.type == 'timer' || c.type == 'tsd' ? 'electronic' : (((c.p['coilV'] as num?) ?? 220) < 50 ? '68' : '580');
+        final r = c.type == 'timer' || c.type == 'tsd' || c.type == 'counter' ? 'electronic' : (((c.p['coilV'] as num?) ?? 220) < 50 ? '68' : '580');
         return (r == 'electronic' ? '— —' : '$r Ω', r == 'electronic' ? 'مدخل إلكتروني: لا يُقاس بالأوم' : 'مقاومة الملف ${c.id}');
       }
       if (c != null && c.type == 'lamp' && pair.containsAll(const ['X1', 'X2'])) {
@@ -2113,6 +2113,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
               const SizedBox(height: 6),
               chips('mode', [('on', 'تأخير التوصيل ON-DELAY'), ('off', 'تأخير الفصل OFF-DELAY')]),
             ],
+            if (e == 'counter') ...[
+              Text('العدد المضبوط: ${((p.p['N'] ?? p.d.params['N']) as num).round()} نبضة', style: const TextStyle(color: CC.text2)),
+              Slider(min: 1, max: 20, divisions: 19, value: ((p.p['N'] ?? p.d.params['N']) as num).toDouble(), onChanged: (v) => upd('N', v.round())),
+            ],
             if (e == 'timer' || e == 'tsd') ...[
               const SizedBox(height: 12),
               Text('الزمن: ${((p.p['T'] ?? p.d.params['T']) as num).toStringAsFixed(0)} ثانية', style: const TextStyle(color: CC.text2)),
@@ -2812,6 +2816,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         final tm = c.num_('T');
         final txt = c.s.on ? '${math.min(c.s.el, tm).toStringAsFixed(1)} / ${tm.toStringAsFixed(0)} ث' : 'OFF';
         return [badge(txt, c.s.on ? CC.amber : const Color(0xFF59657A))];
+      case 'counter':
+        final n = c.num_('N').round();
+        return [badge(c.s.rst ? 'RESET' : '${c.s.cnt} / $n', c.s.sw ? const Color(0xFF1FA463) : (c.s.cnt > 0 ? CC.amber : const Color(0xFF59657A)))];
       case 'phr':
         return [badge(c.s.on ? 'OK' : 'FAULT', c.s.on ? const Color(0xFF1FA463) : CC.red)];
       case 'mcb1':

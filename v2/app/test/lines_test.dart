@@ -294,10 +294,11 @@ void main() {
 
   test('l_pack2: six products fill each carton, then the carton belt moves the next one in', () {
     final c = circuitById('l_pack2')!, l = wiredLine('l_pack2');
+    // a full carton moves one place a cycle, so it reaches the roller table after a few cartons
     checkTasks(l, c, (i) {
       if (i == 1) press(l, 'S1');
       if (i == c.tasks.length - 1) press(l, 'S0');
-    });
+    }, timeout: 90);
     press(l, 'S1');
     l.run(120);
     final n = l.plants['W1']!.count;

@@ -1023,7 +1023,7 @@ final List<ReadyCircuit> kReady = [
               [tno('KT1'), coil('K2')],
             ]),
           ])),
-  ReadyCircuit('l_bottle3', 'خطوط الإنتاج', 'خط زجاجات 3 محطات بسير متقطع وعداد صندوق', 'B1 يوقف السير ويشغّل KT1. أثناء العدّ تعمل Y1 وY2 وY3، وبعده يتحرك السير خطوة ويعدّ. عند 6 يقف حتى التصفير.',
+  ReadyCircuit('l_bottle3', 'خطوط الإنتاج', 'خط زجاجات 3 محطات بسير متقطع وعداد صندوق', 'B1 يوقف السير ويشغّل KT1. أثناء العدّ تعمل Y1 وY2 وY3، وبعده يعمل مرحّل الخطوة KA2 فيتحرك السير ويعدّ. عند 6 يقف حتى التصفير.',
       () => _make('خط 3 محطات', (l) => l.dol([('K1', 'F2', 'M1')]), [
             olnc('F2'),
             Par([
@@ -1034,8 +1034,8 @@ final List<ReadyCircuit> kReady = [
                   [
                     no('KA1', '21-24'),
                     Par([
-                      [Par([[photoNc('B1')], [photoNo('B1'), tno('KT1')]]), Par([[cnc('KC1'), coil('K1')], [cno('KC1'), lamp('H2', 'y')]])],
-                      [photoNo('B1'), Par([[timer('KT1', 'on', 2)], [tnc('KT1'), Par([[valve('Y1')], [valve('Y2')], [valve('Y3')]])], [tno('KT1'), counter('KC1', 6)]])],
+                      [Par([[photoNc('B1')], [no('KA2', '11-14')]]), Par([[cnc('KC1'), coil('K1')], [cno('KC1'), lamp('H2', 'y')]])],
+                      [photoNo('B1'), Par([[timer('KT1', 'on', 2)], [tnc('KT1'), Par([[valve('Y1')], [valve('Y2')], [valve('Y3')]])], [tno('KT1'), Par([[relay('KA2')], [counter('KC1', 6)]])]])],
                     ])
                   ],
                 ])

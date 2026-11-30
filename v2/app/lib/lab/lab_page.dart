@@ -130,8 +130,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   List<WiringIssue> issues = const [];
   Nets? _issuesFor;
   int? _issueSel;
-  /// a contactor / relay touched while running: it is pushed in by hand when the finger lifts there
-  (String, int, Offset)? _plunger;
+  /// contactors / relays pushed in by hand while running, by the finger holding each one
+  final Map<int, String> _plungerBy = {};
+  bool _plungerHinted = false;
   Map<int, int> flows = {};
 
   // multimeter
@@ -548,7 +549,11 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         }
       }
       final p = _partAt(mm);
-      if (p != null && (p.d.engine == 'kc' || p.d.engine == 'relay')) _plunger = (p.id, e.pointer, e.position);
+      if (p != null && (p.d.engine == 'kc' || p.d.engine == 'relay')) {
+        _plungerBy[e.pointer] = p.id;
+        _force(p.id, true);
+        return;
+      }
       if (p != null) _runPress(p, e.pointer, true, mm);
       return;
     }
@@ -973,9 +978,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _up(PointerUpEvent e) {
     final mm = e.localPosition / kPx;
     if (running) {
-      final pl = _plunger;
-      _plunger = null;
-      if (pl != null && pl.$2 == e.pointer && (e.position - pl.$3).distance < 12) _forceToggle(pl.$1);
+      final pl = _plungerBy.remove(e.pointer);
+      if (pl != null) _force(pl, false);
       _runPress(null, e.pointer, false);
       return;
     }
@@ -1035,6 +1039,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
 
   void _cancel(PointerCancelEvent e) {
     if (running) {
+      final pl = _plungerBy.remove(e.pointer);
+      if (pl != null) _force(pl, false);
       _runPress(null, e.pointer, false);
       return;
     }
@@ -1685,6 +1691,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         flows = {};
         flash = {};
         _pressBy.clear();
+        _plungerBy.clear();
         issues = const [];
         _issuesFor = null;
         _issueSel = null;
@@ -1820,21 +1827,27 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     _changed();
   }
 
-  /// push a contactor / relay in by hand (its test plunger), or let it go: lets the power
-  /// circuit be tried before the control circuit is wired
-  void _forceToggle(String id) {
+  /// push a contactor / relay in by hand (its test plunger) while the finger holds it, and
+  /// let it go when the finger lifts: lets the power circuit be tried before the control
+  /// circuit is wired
+  void _force(String id, bool v) {
     final l = sim;
     final c = l?.byId(id);
-    if (l == null || c == null) return;
-    final v = !c.s.forced;
-    AudioService.instance.sfx(c.type == 'kc' ? (v ? 'contactor_pull_in' : 'contactor_drop_out') : 'relay_click');
+    if (l == null || c == null || c.s.forced == v) return;
+    if (c.type == 'kc') {
+      AudioService.instance.sfx(v ? 'contactor_pull_in' : 'contactor_drop_out');
+    } else {
+      AudioService.instance.sfx('relay_click');
+    }
+    if (v) HapticFeedback.mediumImpact();
     l.actuate(id, 'force', v);
     _handle(l.drain());
     flows = l.flowPaths();
     _refreshIssues(force: true);
-    _toast(v
-        ? 'ضغطت ${c.id} يدويًا: تلامساته اتقفلت مهما كان ملفه. شوف التيار وصل لحد فين واشتغل المحرك ولا لأ. المسه تاني عشان تسيبه.'
-        : 'سبت ${c.id}: رجع يتحكم فيه ملفه.');
+    if (v && !_plungerHinted) {
+      _plungerHinted = true;
+      _toast('إنت ضاغط ${c.id} بإيدك: تلامساته مقفولة طول ما صباعك عليه، وأول ما ترفع يفصل. شوف التيار وصل لحد فين واشتغل المحرك ولا لأ.');
+    }
     setState(() {});
   }
 
@@ -2052,6 +2065,12 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             l.actuate(p.id, 'valve');
             _toast(l[p.id].s.valve ? 'فُتح محبس التصريف: الخزان يفرغ.' : 'أُغلق محبس التصريف.');
           }
+      }
+      // a start button that brings nothing in: say where the voltage stops
+      if (p.d.engine == 'pb_no' || p.d.engine == 'ls') {
+        _refreshIssues(force: true);
+        final why = issues.where((i) => i.terms.any((t) => t.startsWith('${p.id}.')) || i.title.startsWith('ملف ')).firstOrNull;
+        if (why != null) _toast('${why.title}: ${why.why}');
       }
     } else if (!down) {
       final id = _pressBy.remove(pointer);
@@ -3057,7 +3076,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                         : running
                             ? (flash.isNotEmpty
                                 ? 'قصر كهربائي! افصل التغذية وصحّح التوصيل'
-                                : 'الوهج = عليه جهد (أحمر L1 · أصفر L2 · أزرق L3) · الشرطات = تيار ماشي · المس الكونتاكتور لضغطه يدويًا')
+                                : 'الوهج = عليه جهد (أحمر L1 · أصفر L2 · أزرق L3) · الشرطات = تيار ماشي · اضغط على الكونتاكتور بصباعك لاختبار القدرة')
                             : _wireFrom != null
                                 ? 'اسحب إلى الطرف الآخر ثم اترك…'
                                 : ex != null

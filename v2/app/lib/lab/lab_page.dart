@@ -1939,6 +1939,11 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     Text(it.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
                     const SizedBox(height: 3),
                     Text(it.why, maxLines: open ? 14 : 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.text)),
+                    if (it.fix.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text('الحل: ${it.fix}', maxLines: open ? 14 : 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.green, fontWeight: FontWeight.w600)),
+                    ],
                     Row(children: [
                       TextButton.icon(
                         onPressed: () => setState(() => _issueSel = sel ? null : idx),
@@ -1946,7 +1951,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                         label: Text(sel ? 'إلغاء التعليم' : 'وريني مكانها', style: TextStyle(fontSize: 12, color: sel ? col : CC.muted)),
                         style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
                       ),
-                      if (!open && it.why.length > 80)
+                      if (!open && it.why.length + it.fix.length > 80)
                         Text('المس للتفاصيل', style: TextStyle(fontSize: 11, color: CC.muted.withValues(alpha: 0.8))),
                     ]),
                   ]),
@@ -2002,14 +2007,36 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
               const SizedBox(height: 4),
               const Text('الدائرة شغالة على وضعها. المس أي مشكلة عشان أطرافها تتعلّم بالأحمر على اللوحة، وصلّحها من غير ما تفك الباقي.',
                   style: TextStyle(color: CC.muted, fontSize: 12.5, height: 1.5)),
-              const SizedBox(height: 10),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: doc.toJsonString()));
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    _toast('اتنسخ التصميم كنص: الصقه في رسالة للدعم عشان نراجع التوصيل بالظبط.');
+                  },
+                  icon: const Icon(Icons.copy_all_rounded, size: 18),
+                  label: const Text('نسخ التصميم للمراجعة'),
+                ),
+              ),
+              const SizedBox(height: 4),
               for (var i = 0; i < list.length; i++)
                 Card(
                   color: _issueSel == i ? CC.red.withValues(alpha: 0.18) : null,
                   child: ListTile(
                     leading: Icon(list[i].error ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: list[i].error ? CC.red : CC.amber),
                     title: Text(list[i].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                    subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(list[i].why, style: const TextStyle(fontSize: 12.5, height: 1.5))),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(list[i].why, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+                        if (list[i].fix.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text('الحل: ${list[i].fix}', style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.green, fontWeight: FontWeight.w600)),
+                          ),
+                      ]),
+                    ),
                     onTap: () {
                       setState(() => _issueSel = _issueSel == i ? null : i);
                       set(() {});
@@ -3185,7 +3212,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                         : running
                             ? (flash.isNotEmpty
                                 ? 'قصر كهربائي! افصل التغذية وصحّح التوصيل'
-                                : 'الوهج = عليه جهد (أحمر L1 · أصفر L2 · أزرق L3) · الشرطات = تيار ماشي · اضغط على الكونتاكتور بصباعك لاختبار القدرة')
+                                : 'الوهج = عليه جهد بس (أحمر L1 · أصفر L2 · أزرق L3) · الشرطات المتحركة = تيار ماشي فعلًا · اضغط على الكونتاكتور بصباعك لاختبار القدرة')
                             : _wireFrom != null
                                 ? 'اسحب إلى الطرف الآخر ثم اترك…'
                                 : ex != null

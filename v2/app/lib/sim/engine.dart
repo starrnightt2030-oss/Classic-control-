@@ -631,6 +631,9 @@ class Lab {
     return Nets._(uf, src);
   }
 
+  /// is there a short (two different voltages of one supply on one net) in [n]?
+  static bool shortIn(Nets n) => _findShort(n) != null;
+
   static (String, String, String)? _findShort(Nets n) {
     for (final e in n._src.entries) {
       final l = e.value;

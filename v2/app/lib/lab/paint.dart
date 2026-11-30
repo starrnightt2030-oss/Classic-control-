@@ -250,7 +250,7 @@ class WirePainter extends CustomPainter {
         ..add(doc.termPos(w.b))
         ..add(doc.termUp(w.a))
         ..add(doc.termUp(w.b))
-        ..add(nets != null && nets!.live(w.a));
+        ..add(nets?.phaseOf(w.a));
     }
     return Object.hashAll(h);
   }
@@ -305,19 +305,23 @@ class WirePainter extends CustomPainter {
           ..strokeJoin = StrokeJoin.round
           ..color = const Color(0xAA3D8BFF));
       }
-      if (nets != null && nets!.live(w.a)) {
-        // energised but no current: faint halo (two soft strokes: a blur on every
-        // live wire was the slowest thing on a phone)
+      final live = nets == null ? null : livePhaseColor(nets!.phaseOf(w.a));
+      if (live != null) {
+        // energised (with or without current): a halo in the colour of its phase, so the
+        // voltage can be followed as far as it reaches through the closed contacts (two
+        // soft strokes: a blur on every live wire was the slowest thing on a phone)
         c.drawPath(path, Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = thick + 7
+          ..strokeWidth = thick + 9
           ..strokeCap = StrokeCap.round
-          ..color = const Color(0x1AFFD54A));
+          ..strokeJoin = StrokeJoin.round
+          ..color = live.withValues(alpha: 0.22));
         c.drawPath(path, Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = thick + 3.5
+          ..strokeWidth = thick + 4.5
           ..strokeCap = StrokeCap.round
-          ..color = const Color(0x2EFFD54A));
+          ..strokeJoin = StrokeJoin.round
+          ..color = live.withValues(alpha: 0.42));
       }
       // shadow, outline, body, specular
       c.drawPath(path.shift(const Offset(2.5, 4)), Paint()
@@ -488,6 +492,15 @@ class _WireCache {
   }
 }
 
+/// Colour of a live net by its phase (null: no voltage, or the neutral / earth / 0 V side).
+Color? livePhaseColor(String? key) => switch (key) {
+      null || 'N' || 'PE' || '0V' || 'S0' => null,
+      'L1' => const Color(0xFFFF4A3D),
+      'L2' => const Color(0xFFFFC21A),
+      'L3' => const Color(0xFF3D9BFF),
+      _ => const Color(0xFFFF8A1F), // 24 V DC / transformer secondary
+    };
+
 /// Terminal markers: rings for every free terminal while wiring, live dots while running.
 /// wires one terminal screw takes
 const kMaxWiresPerTerm = 4;
@@ -501,7 +514,13 @@ class TermPainter extends CustomPainter {
 
   /// the terminal a dragged wire has snapped to
   final String? target;
-  TermPainter(this.doc, this.pending, this.wiring, this.hidden, {this.probeRed, this.probeBlack, this.target});
+  /// running: the nets (a dot on every live terminal, coloured by its phase)
+  final Nets? nets;
+  /// running: terminals of a wiring problem, ringed in red
+  final Set<String> alarm;
+  final double phase;
+  TermPainter(this.doc, this.pending, this.wiring, this.hidden,
+      {this.probeRed, this.probeBlack, this.target, this.nets, this.alarm = const {}, this.phase = 0});
 
   @override
   void paint(Canvas c, Size size) {
@@ -515,6 +534,23 @@ class TermPainter extends CustomPainter {
         final key = '${p.id}.${e.key}';
         if (hidden.contains(key)) continue;
         final o = e.value * kPx;
+        final n = nets;
+        if (n != null && !hidden.contains(key)) {
+          final col = livePhaseColor(n.phaseOf(key));
+          if (col != null) {
+            c.drawCircle(o, 3.4 * kPx, Paint()..color = col.withValues(alpha: 0.28));
+            c.drawCircle(o, 1.9 * kPx, Paint()..color = col);
+          }
+        }
+        if (alarm.contains(key)) {
+          final a = 0.55 + 0.45 * math.sin(phase * math.pi * 10);
+          c.drawCircle(o, 7.5 * kPx, Paint()..color = const Color(0xFFFF3B30).withValues(alpha: 0.22 * a));
+          c.drawCircle(o, 5.6 * kPx, Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.2
+            ..color = const Color(0xFFFF3B30).withValues(alpha: a));
+          continue;
+        }
         if (key == target) {
           c.drawCircle(o, 6.5 * kPx, Paint()..color = const Color(0x4432E37A));
           c.drawCircle(o, 4.6 * kPx, Paint()

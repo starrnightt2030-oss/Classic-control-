@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/audio_service.dart';
+import '../sim/check.dart';
 import '../sim/engine.dart';
 import '../sim/plant.dart';
 import '../ui/icons.dart';
@@ -124,6 +125,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   double _clock = 0;
   Set<int> flash = {};
   double _flashUntil = 0;
+
+  /// what is wrong in the wiring of the running panel, and the one the user is looking at
+  List<WiringIssue> issues = const [];
+  Nets? _issuesFor;
+  int? _issueSel;
+  /// a contactor / relay touched while running: it is pushed in by hand when the finger lifts there
+  (String, int, Offset)? _plunger;
   Map<int, int> flows = {};
 
   // multimeter
@@ -540,6 +548,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         }
       }
       final p = _partAt(mm);
+      if (p != null && (p.d.engine == 'kc' || p.d.engine == 'relay')) _plunger = (p.id, e.pointer, e.position);
       if (p != null) _runPress(p, e.pointer, true, mm);
       return;
     }
@@ -964,6 +973,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _up(PointerUpEvent e) {
     final mm = e.localPosition / kPx;
     if (running) {
+      final pl = _plunger;
+      _plunger = null;
+      if (pl != null && pl.$2 == e.pointer && (e.position - pl.$3).distance < 12) _forceToggle(pl.$1);
       _runPress(null, e.pointer, false);
       return;
     }
@@ -1673,6 +1685,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         flows = {};
         flash = {};
         _pressBy.clear();
+        issues = const [];
+        _issuesFor = null;
+        _issueSel = null;
       });
       return;
     }
@@ -1689,6 +1704,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     });
     _handle(l.drain());
     flows = l.flowPaths();
+    _refreshIssues(force: true);
+    final errs = issues.where((i) => i.error).length;
+    if (errs > 0) {
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (mounted && running) _toast('الدائرة شغالة على وضعها، وفيه $errs ${errs == 1 ? 'مشكلة' : 'مشكلات'} في التوصيل متعلّمة بالأحمر. المس «مشكلات» فوق عشان تعرف السبب.');
+      });
+    }
     if (!_ticker.isActive) _ticker.start();
   }
 
@@ -1713,7 +1735,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     // physics every frame, the screen at Perf.simFps (see lib/ui/perf.dart)
     if (_ticker.isActive && _clock - _drawnAt < Perf.simFrame * 0.9) return;
     _drawnAt = _clock;
-    if (l != null) flows = l.flowPaths();
+    if (l != null) {
+      flows = l.flowPaths();
+      _refreshIssues();
+    }
     setState(() {});
   }
 
@@ -1795,6 +1820,84 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     _changed();
   }
 
+  /// push a contactor / relay in by hand (its test plunger), or let it go: lets the power
+  /// circuit be tried before the control circuit is wired
+  void _forceToggle(String id) {
+    final l = sim;
+    final c = l?.byId(id);
+    if (l == null || c == null) return;
+    final v = !c.s.forced;
+    AudioService.instance.sfx(c.type == 'kc' ? (v ? 'contactor_pull_in' : 'contactor_drop_out') : 'relay_click');
+    l.actuate(id, 'force', v);
+    _handle(l.drain());
+    flows = l.flowPaths();
+    _refreshIssues(force: true);
+    _toast(v
+        ? 'ضغطت ${c.id} يدويًا: تلامساته اتقفلت مهما كان ملفه. شوف التيار وصل لحد فين واشتغل المحرك ولا لأ. المسه تاني عشان تسيبه.'
+        : 'سبت ${c.id}: رجع يتحكم فيه ملفه.');
+    setState(() {});
+  }
+
+  void _refreshIssues({bool force = false}) {
+    final l = sim;
+    if (l == null) {
+      issues = const [];
+      _issuesFor = null;
+      return;
+    }
+    if (!force && identical(l.nets, _issuesFor)) return;
+    _issuesFor = l.nets;
+    final before = issues.length;
+    issues = wiringIssues(l);
+    if (_issueSel != null && _issueSel! >= issues.length) _issueSel = null;
+    if (issues.length != before) _issueSel = null;
+  }
+
+  /// terminals to ring in red: the chosen problem, or all of them
+  Set<String> _alarmTerms() {
+    if (!running || issues.isEmpty) return const {};
+    final sel = _issueSel;
+    if (sel != null && sel < issues.length) return issues[sel].terms;
+    return {for (final i in issues.where((i) => i.error)) ...i.terms};
+  }
+
+  void _issuesSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        final list = issues;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 20), shrinkWrap: true, children: [
+              Text(list.isEmpty ? 'مفيش مشكلات ظاهرة في التوصيل' : 'مشكلات في التوصيل (${list.length})',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Text('الدائرة شغالة على وضعها. المس أي مشكلة عشان أطرافها تتعلّم بالأحمر على اللوحة، وصلّحها من غير ما تفك الباقي.',
+                  style: TextStyle(color: CC.muted, fontSize: 12.5, height: 1.5)),
+              const SizedBox(height: 10),
+              for (var i = 0; i < list.length; i++)
+                Card(
+                  color: _issueSel == i ? CC.red.withValues(alpha: 0.18) : null,
+                  child: ListTile(
+                    leading: Icon(list[i].error ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: list[i].error ? CC.red : CC.amber),
+                    title: Text(list[i].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(list[i].why, style: const TextStyle(fontSize: 12.5, height: 1.5))),
+                    onTap: () {
+                      setState(() => _issueSel = _issueSel == i ? null : i);
+                      set(() {});
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                ),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
   void _handle(List<SimEvent> evs) {
     final a = AudioService.instance;
     for (final e in evs) {
@@ -1838,7 +1941,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 : 'فقد فاز: المحرك ${e.id} يطنّ ولا يدور.');
           }
         case 'chatter':
-          _toast('الدائرة غير مستقرة: كونتاكتور يفتح ويغلق باستمرار.');
+          a.sfx('relay_click');
+          final why = e.data['why'] as String?;
+          _toast(why ?? 'الدائرة غير مستقرة: كونتاكتور يفتح ويغلق باستمرار. افتح «مشكلات التوصيل» عشان تعرف السبب.');
       }
     }
   }
@@ -2458,7 +2563,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 Positioned.fill(
                     child: IgnorePointer(
                         child: CustomPaint(
-                            painter: TermPainter(doc, pending ?? _wireFrom, !running && !meter, _hiddenTerms(), probeRed: probeRed, probeBlack: probeBlack, target: _wireSnap)))),
+                            painter: TermPainter(doc, pending ?? _wireFrom, !running && !meter, _hiddenTerms(),
+                                probeRed: probeRed, probeBlack: probeBlack, target: _wireSnap, nets: sim?.nets, alarm: _alarmTerms(), phase: _phase)))),
                 if (!running && selWire != null && selWire! < doc.wires.length && doc.termPos(doc.wires[selWire!].a) != null && doc.termPos(doc.wires[selWire!].b) != null)
                   Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _BendHandles(_routeOf(doc.wires[selWire!]), doc.wires[selWire!].pts.isEmpty ? _curveMid(selWire!) : null)))),
                 if (fx.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: FxPainter(fx, _clock)))),
@@ -2810,6 +2916,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         ];
       case 'kc':
       case 'relay':
+        if (c.s.forced) return [badge('يدوي · ON', const Color(0xFF3D8BFF))];
+        if (c.s.chat) return [badge('رفرفة!', CC.red)];
         return [badge(c.s.on ? 'ON' : (c.s.hum ? 'HUM' : 'OFF'), c.s.on ? const Color(0xFF1FA463) : (c.s.hum ? CC.red : const Color(0xFF59657A)))];
       case 'timer':
       case 'tsd':
@@ -2947,7 +3055,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     pending != null
                         ? 'اختر الطرف الثاني للسلك (حرّك الشاشة براحتك) · اضغط نفس الطرف للإلغاء'
                         : running
-                            ? (flash.isNotEmpty ? 'قصر كهربائي! افصل التغذية وصحّح التوصيل' : 'اللوحة تعمل · الشرطات المضيئة في الأسلاك هي مسار التيار')
+                            ? (flash.isNotEmpty
+                                ? 'قصر كهربائي! افصل التغذية وصحّح التوصيل'
+                                : 'الوهج = عليه جهد (أحمر L1 · أصفر L2 · أزرق L3) · الشرطات = تيار ماشي · المس الكونتاكتور لضغطه يدويًا')
                             : _wireFrom != null
                                 ? 'اسحب إلى الطرف الآخر ثم اترك…'
                                 : ex != null
@@ -2958,6 +3068,17 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                 ),
+                if (running)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 6),
+                    child: ActionChip(
+                      onPressed: _issuesSheet,
+                      avatar: Icon(issues.any((i) => i.error) ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+                          size: 18, color: issues.any((i) => i.error) ? CC.red : CC.green),
+                      label: Text(issues.isEmpty ? 'التوصيل سليم' : 'مشكلات ${issues.length}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
                 if (fault != null)
                   TextButton.icon(
                     onPressed: _faultPanel,

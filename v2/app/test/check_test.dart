@@ -1,0 +1,77 @@
+import 'package:classic_control/sim/check.dart';
+import 'package:classic_control/sim/circuits.dart';
+import 'package:classic_control/sim/engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// the DOL circuit with [drop] wires taken out and [add] wires put in
+Lab dol({List<String> drop = const [], List<(String, String)> add = const []}) {
+  final l = circuitById('c_dol')!.build();
+  l.wires.removeWhere((w) => drop.contains('${w.a} ${w.b}') || drop.contains('${w.b} ${w.a}'));
+  for (final (a, b) in add) {
+    l.wires.add(Wire(a, b));
+  }
+  return l;
+}
+
+void main() {
+  test('pushing the contactor in by hand runs the motor with no control wiring', () {
+    // no coil feed at all: only the power circuit is wired
+    final l = dol(drop: ['K1.14 K1.A1']);
+    l.setPower(true);
+    l.run(0.5);
+    expect(l['K1'].s.on, isFalse);
+    l.actuate('K1', 'force', true);
+    expect(l['K1'].s.on, isTrue);
+    l.run(4);
+    expect(motorRunning(l, 'M1'), isTrue);
+    expect(wiringIssues(l).any((i) => i.title.contains('يدوي')), isTrue);
+    l.actuate('K1', 'force', false);
+    l.run(0.5);
+    expect(l['K1'].s.on, isFalse);
+  });
+
+  test('a coil fed through its own NC contact: the culprit contact is named and the panel settles', () {
+    final l = dol(drop: ['K1.14 K1.A1'], add: [('K1.22', 'K1.A1')]);
+    l.setPower(true);
+    final ev = l.drain();
+    final ch = ev.where((e) => e.t == 'chatter' && e.id == 'K1').toList();
+    expect(ch, isNotEmpty);
+    expect(ch.first.data['why'] as String, contains('21-22'));
+    expect(l.chatterInfo.single.terms, containsAll(['K1.21', 'K1.22']));
+    expect(l['K1'].s.chat, isTrue);
+    expect(l['K1'].s.on, isFalse);
+    // the rest still runs: the stop lamp side of the circuit is solved and stable
+    l.run(1);
+    expect(l.chatterInfo, isNotEmpty);
+    final issues = wiringIssues(l);
+    expect(issues.first.title, contains('K1'));
+    expect(issues.first.terms, contains('K1.22'));
+  });
+
+  test('a coil with its return end left open is reported', () {
+    final l = circuitById('c_dol')!.build();
+    l.wires.removeWhere((w) => w.a == 'K1.A2' || w.b == 'K1.A2');
+    l.setPower(true);
+    l.actuate('S1', 'press', true);
+    final issues = wiringIssues(l);
+    expect(issues.any((i) => i.terms.contains('K1.A2')), isTrue, reason: issues.map((i) => i.title).join(' | '));
+  });
+
+  test('a missing power wire: the contactor pole and the motor phase are pointed at', () {
+    final l = dol();
+    final w = l.wires.firstWhere((w) => w.a == 'K1.3' || w.b == 'K1.3');
+    l.wires.remove(w);
+    l.setPower(true);
+    l.actuate('K1', 'force', true);
+    final issues = wiringIssues(l);
+    expect(issues.any((i) => i.terms.contains('K1.3')), isTrue, reason: issues.map((i) => i.title).join(' | '));
+    expect(issues.any((i) => i.title.contains('فاز ناقص')), isTrue, reason: issues.map((i) => i.title).join(' | '));
+  });
+
+  test('the reference DOL wiring shows no problems', () {
+    final l = circuitById('c_dol')!.build();
+    l.setPower(true);
+    l.run(0.5);
+    expect(wiringIssues(l).where((i) => i.error), isEmpty);
+  });
+}

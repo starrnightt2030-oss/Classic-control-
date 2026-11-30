@@ -251,6 +251,10 @@ class CompState {
   // coils
   double v = 0, burn = 0;
   bool hum = false, dead = false, blocked = false;
+  /// contactor / relay pushed in by hand (its test plunger): closed whatever its coil sees
+  bool forced = false;
+  /// held open because it chattered (its own contact breaks its coil circuit)
+  bool chat = false;
   // timer
   bool sw = false;
   double el = 0;
@@ -440,6 +444,16 @@ class SimEvent {
   String toString() => '$t${id == null ? '' : ':$id'}';
 }
 
+/// A coil that could not settle: it switched itself off and on again.
+class ChatterInfo {
+  final String id;
+  /// what is wrong, in plain words
+  final String why;
+  /// the terminals to point at: the contact that breaks the coil, and the coil
+  final Set<String> terms;
+  const ChatterInfo(this.id, this.why, this.terms);
+}
+
 class ShortInfo {
   final String a, b;
   final String? breaker;
@@ -545,6 +559,8 @@ class Lab {
   ShortInfo? short;
   Nets? nets;
   bool chatter = false;
+  /// the coils that chattered at the last solve, and why
+  List<ChatterInfo> chatterInfo = const [];
 
   Comp? byId(String id) {
     for (final c in comps) {
@@ -564,10 +580,13 @@ class Lab {
     return out;
   }
 
-  Nets buildNets({String? exclude}) {
+  Nets buildNets({String? exclude, List<(String, String)> extra = const []}) {
     final uf = _UF();
     for (final w in wires) {
       if (!brokenWires.contains(w)) uf.u(w.a, w.b);
+    }
+    for (final e in extra) {
+      uf.u(e.$1, e.$2);
     }
     for (final c in comps) {
       final ty = c.t;
@@ -643,8 +662,11 @@ class Lab {
   }
 
   /// Settle all contacts for the current inputs.
-  void solve() {
+  void solve() => _solve(0);
+
+  void _solve(int depth) {
     var guard = 0;
+    final flips = <String, int>{};
     for (var it = 0; it < 24; it++) {
       final n = buildNets();
       final sh = _findShort(n);
@@ -743,7 +765,9 @@ class Lab {
         final v = n.vAcross('${c.id}.${coil[0]}', '${c.id}.${coil[1]}');
         c.s.v = v;
         final w = coilWindow(c);
-        final ok = !c.s.dead && c.s.fault != 'coil_open' && v >= w[0] && v <= w[1] * 1.3;
+        var ok = !c.s.dead && c.s.fault != 'coil_open' && v >= w[0] && v <= w[1] * 1.3;
+        if (c.s.forced && (c.type == 'kc' || c.type == 'relay')) ok = true;
+        if (c.s.chat) ok = false;
         want[c.id] = ok;
         c.s.hum = !c.s.dead && !ok && v > w[0] * 0.35;
         c.s.blocked = false;
@@ -797,6 +821,7 @@ class Lab {
         } else if (nv != c.s.on) {
           c.s.on = nv;
           changed = true;
+          flips[c.id] = (flips[c.id] ?? 0) + 1;
           emit(SimEvent(nv ? 'kon' : 'koff', c.id, {'type': c.type}));
         }
       }
@@ -826,14 +851,118 @@ class Lab {
       if (!changed) {
         nets = n;
         chatter = false;
+        if (depth == 0 && !comps.any((c) => c.s.chat)) chatterInfo = const [];
         _loads(n);
         return;
       }
     }
+    // it never settled: find the coils that keep switching, say why, and hold them
+    // open so the rest of the circuit runs on and can be looked at
+    final hunters = [for (final e in flips.entries) if (e.value >= 2) byId(e.key)].whereType<Comp>().where((c) => !c.s.chat).toList();
+    if (depth < 3 && hunters.isNotEmpty) {
+      final found = <ChatterInfo>[];
+      for (final c in hunters) {
+        final why = _explainChatter(c);
+        if (why != null) found.add(why);
+      }
+      // a coil that breaks itself is the cause; the others only follow it
+      final held = found.isNotEmpty ? [for (final f in found) this[f.id]] : hunters;
+      if (found.isEmpty) {
+        final names = hunters.map((c) => c.id).join(' و ');
+        found.add(ChatterInfo(
+            hunters.first.id,
+            hunters.length > 1
+                ? '$names بيفصّلوا ويوصّلوا على بعض باستمرار: تلامس في واحد منهم موصّل في مسار ملف التاني بشكل بيقطعه أول ما يشتغل. راجع التلامسات اللي في مسار ملفاتهم.'
+                : '${hunters.first.id} بيفصل ويوصل باستمرار: أول ما ملفه يشتغل حاجة في مسار الملف بتفتح وتفصله. راجع التلامسات اللي في مسار ملفه.',
+            {for (final c in hunters) ...['${c.id}.A1', '${c.id}.A2']}));
+      }
+      for (final c in held) {
+        c.s.chat = true;
+        if (c.s.on) {
+          c.s.on = false;
+          emit(SimEvent('koff', c.id, {'type': c.type}));
+        }
+      }
+      final prev = chatterInfo;
+      chatterInfo = [...prev.where((p) => !found.any((f) => f.id == p.id)), ...found];
+      for (final f in found) {
+        emit(SimEvent('chatter', f.id, {'why': f.why}));
+      }
+      _solve(depth + 1);
+      chatter = true;
+      return;
+    }
     chatter = true;
     nets = buildNets();
     _loads(nets!);
-    emit(const SimEvent('chatter'));
+    if (hunters.isEmpty || depth >= 3) emit(const SimEvent('chatter'));
+  }
+
+  /// the contact pairs that are closed while [c] is released and open while it is pulled in:
+  /// its own NC contacts and NC contact blocks clipped on it, as (comp, a, b)
+  List<(Comp, String, String)> _breakersOf(Comp c) {
+    final out = <(Comp, String, String)>[];
+    final ty = c.t;
+    if (ty.links != null) {
+      final was = c.s.on;
+      c.s.on = false;
+      final off = linksOf(c);
+      c.s.on = true;
+      final on = linksOf(c);
+      c.s.on = was;
+      for (final l in off) {
+        if (!on.any((x) => x[0] == l[0] && x[1] == l[1])) out.add((c, l[0], l[1]));
+      }
+    }
+    for (final a in comps.where((a) => a.attach == c.id && a.type == 'contact')) {
+      final kind = (a.p['kind'] as String?) ?? 'NO';
+      if (!kind.endsWith('NO')) out.add((a, '1', '2'));
+    }
+    for (final a in comps.where((a) => a.attach == c.id && a.type == 'aux')) {
+      out
+        ..add((a, '61', '62'))
+        ..add((a, '71', '72'));
+    }
+    return out;
+  }
+
+  /// Why does [c] chatter? With it pulled in, try closing each contact that opens when
+  /// it pulls in: the one that gives the coil back its voltage is in its own coil path.
+  ChatterInfo? _explainChatter(Comp c) {
+    final coil = c.t.coil;
+    if (coil == null) return null;
+    final cands = _breakersOf(c);
+    if (cands.isEmpty) return null;
+    final saved = <Comp, bool>{for (final x in [c, ...comps.where((a) => a.attach == c.id)]) x: x.s.on};
+    c.s.on = true;
+    for (final a in comps.where((a) => a.attach == c.id)) {
+      if (a.type == 'aux') a.s.on = true;
+      if (a.type == 'contact') a.s.on = ((a.p['kind'] as String?) ?? 'NO').endsWith('NO');
+    }
+    final w = coilWindow(c);
+    bool ok(Nets n) {
+      final v = n.vAcross('${c.id}.${coil[0]}', '${c.id}.${coil[1]}');
+      return v >= w[0] && v <= w[1] * 1.3;
+    }
+
+    ChatterInfo? res;
+    if (!ok(buildNets())) {
+      for (final (host, a, b) in cands) {
+        if (ok(buildNets(extra: [('${host.id}.$a', '${host.id}.$b')]))) {
+          final name = c.type == 'relay' ? 'المرحّل' : (c.type == 'timer' ? 'المؤقت' : 'الكونتاكتور');
+          final where = host == c ? '$a-$b' : '$a-$b (بلوك ${host.id})';
+          res = ChatterInfo(
+              c.id,
+              '$name ${c.id} بيفصل ويوصل في نفس اللحظة (رفرفة): التلامس المقفول NC $where بتاعه موصّل في مسار ملفه نفسه. '
+              'أول ما الملف ياخد كهربا التلامس ده يفتح فيفصل الملف، فيرجع يقفل فيشتغل تاني… '
+              'التثبيت (الإمساك) بيكون بالتلامس المفتوح NO (13-14)، والـ NC يتحط في مسار ملف تاني (تعشيق).',
+              {'${host.id}.$a', '${host.id}.$b', '${c.id}.${coil[0]}', '${c.id}.${coil[1]}'});
+          break;
+        }
+      }
+    }
+    saved.forEach((x, v) => x.s.on = v);
+    return res;
   }
 
   void _loads(Nets n) {
@@ -1166,6 +1295,7 @@ class Lab {
 
   void setPower(bool on) {
     power = on;
+    _releaseHeld();
     emit(SimEvent(on ? 'powerOn' : 'powerOff'));
     solve();
   }
@@ -1174,7 +1304,10 @@ class Lab {
   void actuate(String id, String what, [bool val = true]) {
     final c = byId(id);
     if (c == null) return;
+    _releaseHeld();
     switch (what) {
+      case 'force':
+        c.s.forced = val;
       case 'press':
         c.s.pr = val;
       case 'estop':
@@ -1215,6 +1348,14 @@ class Lab {
         c.s.valve = !c.s.valve;
     }
     solve();
+  }
+
+  /// a new input: coils held open after chattering get another chance
+  void _releaseHeld() {
+    for (final c in comps) {
+      c.s.chat = false;
+    }
+    chatterInfo = const [];
   }
 
   // ------------------------------------------------------------ current paths

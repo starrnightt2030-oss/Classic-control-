@@ -94,4 +94,48 @@ void main() {
     l.run(0.5);
     expect(wiringIssues(l), isEmpty, reason: wiringIssues(l).map((i) => i.title).join(' | '));
   });
+
+  test('reversing: the reference circuit has no errors, and the interlock is explained', () {
+    final l = circuitById('c_rev')!.build();
+    l.setPower(true);
+    l.run(0.5);
+    expect(wiringIssues(l).where((i) => i.error), isEmpty, reason: wiringIssues(l).map((i) => i.title).join(' | '));
+    press(l, 'S1');
+    expect(l['K1'].s.on, isTrue);
+    l.actuate('S2', 'press', true);
+    final issues = wiringIssues(l);
+    expect(issues.where((i) => i.error), isEmpty, reason: issues.map((i) => i.title).join(' | '));
+    final k2 = issues.firstWhere((i) => i.subject == 'K2');
+    expect(k2.why, contains('K1'));
+    expect(k2.why, contains('21-22'));
+  });
+
+  test('reversing without the electrical interlock: phase-to-phase short risk is an error', () {
+    final l = circuitById('c_rev')!.build();
+    l.wires.removeWhere((w) => {'K1.14 K2.21', 'K2.22 K1.A1'}.contains('${w.a} ${w.b}'));
+    l.wires.add(Wire('K1.14', 'K1.A1'));
+    l.mech.clear();
+    l.setPower(true);
+    l.run(0.5);
+    final issues = wiringIssues(l);
+    final il = issues.where((i) => i.title.contains('قصر بين الفازات')).toList();
+    expect(il, isNotEmpty, reason: issues.map((i) => i.title).join(' | '));
+    expect(il.first.error, isTrue);
+    expect(il.first.fix, contains('21-22'));
+  });
+
+  test('a coil wired after another contactor\'s holding contact is called out with the fix', () {
+    final l = circuitById('c_rev')!.build();
+    // K2 fed from K1's holding contact instead of its own start/hold
+    l.wires.removeWhere((w) => {'S2.14 K2.14', 'K2.14 K1.21'}.contains('${w.a} ${w.b}'));
+    l.wires.add(Wire('K1.14', 'K1.21'));
+    l.setPower(true);
+    l.run(0.5);
+    l.actuate('S2', 'press', true);
+    final issues = wiringIssues(l);
+    final k2 = issues.where((i) => i.subject == 'K2').toList();
+    expect(k2, isNotEmpty, reason: issues.map((i) => i.title).join(' | '));
+    expect(k2.first.why, contains('K1 13-14'));
+    expect(k2.first.fix, contains('13-14'));
+  });
 }

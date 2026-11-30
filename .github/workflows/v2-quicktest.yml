@@ -28,6 +28,8 @@ jobs:
           python3 tool/sync_assets.py
           python3 tool/pack_manifest.py app
       - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test/check_test.dart
       - name: Tests
         shell: bash
         run: |

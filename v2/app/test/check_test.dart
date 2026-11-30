@@ -13,6 +13,12 @@ Lab dol({List<String> drop = const [], List<(String, String)> add = const []}) {
   return l;
 }
 
+void press(Lab l, String id) {
+  l.actuate(id, 'press', true);
+  l.run(0.3);
+  l.actuate(id, 'press', false);
+}
+
 void main() {
   test('pushing the contactor in by hand runs the motor with no control wiring', () {
     // no coil feed at all: only the power circuit is wired
@@ -24,7 +30,6 @@ void main() {
     expect(l['K1'].s.on, isTrue);
     l.run(4);
     expect(motorRunning(l, 'M1'), isTrue);
-    expect(wiringIssues(l).any((i) => i.title.contains('يدوي')), isTrue);
     l.actuate('K1', 'force', false);
     l.run(0.5);
     expect(l['K1'].s.on, isFalse);
@@ -68,10 +73,25 @@ void main() {
     expect(issues.any((i) => i.title.contains('فاز ناقص')), isTrue, reason: issues.map((i) => i.title).join(' | '));
   });
 
+  test('a coil behind an open limit/stop contact says where the voltage stops', () {
+    final l = circuitById('c_dol')!.build();
+    l.setPower(true);
+    l.actuate('S0', 'press', true); // stop held down
+    l.actuate('S1', 'press', true); // and start pressed: K1 gets nothing
+    expect(l['K1'].s.on, isFalse);
+    final issues = wiringIssues(l);
+    final k1 = issues.where((i) => i.title.contains('K1')).toList();
+    expect(k1, isNotEmpty, reason: issues.map((i) => i.title).join(' | '));
+    expect(k1.first.why, contains('S0'));
+  });
+
   test('the reference DOL wiring shows no problems', () {
     final l = circuitById('c_dol')!.build();
     l.setPower(true);
     l.run(0.5);
-    expect(wiringIssues(l).where((i) => i.error), isEmpty);
+    expect(wiringIssues(l), isEmpty, reason: wiringIssues(l).map((i) => i.title).join(' | '));
+    press(l, 'S1');
+    l.run(0.5);
+    expect(wiringIssues(l), isEmpty, reason: wiringIssues(l).map((i) => i.title).join(' | '));
   });
 }

@@ -7,7 +7,7 @@ import 'solver.dart';
 const double rhoCu = 0.0175;
 
 /// Biggest breaker allowed on each conductor section (copper, PVC, in conduit).
-const maxBreakerFor = {1.5: 10, 2.5: 16, 4.0: 25, 6.0: 32, 10.0: 40, 16.0: 63};
+final maxBreakerFor = <double, int>{1.5: 10, 2.5: 16, 4.0: 25, 6.0: 32, 10.0: 40, 16.0: 63};
 
 /// Power factor used for a load when working out its current.
 double powerFactor(Kind k) => switch (k) {

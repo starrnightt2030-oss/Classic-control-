@@ -53,11 +53,13 @@ class PartType {
   final String en;
   final String sprite; // base sprite in assets/board
   final List<(String, String)> termIds; // (id, label)
-  PartType(this.kind, this.name, this.en, this.sprite, this.termIds);
+  /// terminal id -> name of the screw in the render, when they differ
+  final Map<String, String> geomKey;
+  PartType(this.kind, this.name, this.en, this.sprite, this.termIds, {this.geomKey = const {}});
 
   SpriteGeom get geom => spriteGeom[sprite]!;
   late final Size size = Size(geom.w, geom.h);
-  late final List<TermDef> terms = [for (final t in termIds) TermDef(t.$1, t.$2, geom.terms[t.$1]!)];
+  late final List<TermDef> terms = [for (final t in termIds) TermDef(t.$1, t.$2, geom.terms[geomKey[t.$1] ?? t.$1]!)];
 
   TermDef term(String id) => terms.firstWhere((t) => t.id == id);
 }
@@ -92,7 +94,8 @@ final partTypes = <Kind, PartType>{
   Kind.stair: PartType(Kind.stair, 'ماكينة السلم', 'Staircase timer', 'stair', [('L', 'L'), ('N', 'N'), ('S', '3'), ('O', '4')]),
   Kind.driver: PartType(Kind.driver, 'درايفر LED', 'LED driver', 'driver', [('L', 'L'), ('N', 'N'), ('+', '+'), ('-', '−')]),
   Kind.ledpanel: PartType(Kind.ledpanel, 'كشاف LED', 'LED panel', 'ledpanel_0', [('+', '+'), ('-', '−')]),
-  Kind.mcb2: PartType(Kind.mcb2, 'قاطع آلي ثنائي', 'MCB 2P', 'mcb_2p', [('Li', '1'), ('Lo', '2'), ('Ni', '3'), ('No', '4')]),
+  Kind.mcb2: PartType(Kind.mcb2, 'قاطع آلي ثنائي', 'MCB 2P', 'mcb_2p', [('Li', '1'), ('Lo', '2'), ('Ni', '3'), ('No', '4')],
+      geomKey: {'Li': '1', 'Lo': '2', 'Ni': '3', 'No': '4'}),
   Kind.dpsw: PartType(Kind.dpsw, 'مفتاح سخان ثنائي القطب', 'DP switch 20A', 'dpsw_0', [('Li', 'L'), ('Ni', 'N'), ('Lo', 'L'), ('No', 'N')]),
   Kind.heater: PartType(Kind.heater, 'سخان مياه', 'Water heater', 'heater_0', [('L', 'L'), ('N', 'N'), ('PE', 'PE')]),
   Kind.fan: PartType(Kind.fan, 'مروحة سقف', 'Ceiling fan', 'fan', [('L', 'L'), ('N', 'N')]),

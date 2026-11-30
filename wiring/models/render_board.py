@@ -18,7 +18,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "..", "app", "assets", "models")
+SRC = os.path.join(HERE, "glb")
 V2 = os.path.join(HERE, "..", "..", "v2", "assets", "models")
 OUT = os.path.join(HERE, "..", "app", "assets", "board")
 TMP = "/tmp/board_render"

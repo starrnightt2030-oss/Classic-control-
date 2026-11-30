@@ -1,33 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wiring_academy/data/circuits.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wiring_academy/services/progress.dart';
 import 'package:wiring_academy/theme.dart';
-import 'package:wiring_academy/ui/circuits_page.dart';
 import 'package:wiring_academy/ui/lab/lab_page.dart';
-import 'package:wiring_academy/ui/lab/painters.dart';
-
-Widget app(Widget w) => MaterialApp(theme: buildTheme(), home: Directionality(textDirection: TextDirection.rtl, child: w));
 
 void main() {
-  for (final m in LabMode.values) {
-    testWidgets('lab page opens in ${m.name}', (t) async {
-      t.view.physicalSize = const Size(1366, 800);
+  for (final size in const [Size(412, 860), Size(1366, 800)]) {
+    testWidgets('open lab fills the screen ${size.width.toInt()}x${size.height.toInt()}', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await Progress.i.load();
+      t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      await t.pumpWidget(app(LabPage(circuit: m == LabMode.free ? null : circuits[11], mode: m)));
+      await t.pumpWidget(MaterialApp(theme: buildTheme(), home: const Directionality(textDirection: TextDirection.rtl, child: LabPage())));
       await t.pump(const Duration(milliseconds: 100));
-      expect(find.byType(CustomPaint), findsWidgets);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      final box = t.getSize(find.byType(InteractiveViewer));
+      expect(box, size);
       await t.pumpWidget(const SizedBox());
     });
   }
-  testWidgets('schematic skin and circuit page render', (t) async {
-    t.view.physicalSize = const Size(412, 860);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    await t.pumpWidget(app(CircuitPage(circuits[20])));
-    await t.pump();
-    await t.pumpWidget(app(LabPage(circuit: circuits[7], mode: LabMode.demo, skin: Skin.schematic)));
-    await t.pump(const Duration(milliseconds: 100));
-    await t.pumpWidget(const SizedBox());
-  });
 }

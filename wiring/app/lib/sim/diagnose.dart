@@ -15,7 +15,7 @@ class Issue {
 
 enum Role { phase, neutral, earth, switched, none }
 
-const switchKinds = {Kind.sw1, Kind.sw2, Kind.swi, Kind.swd, Kind.pb, Kind.dimmer};
+const switchKinds = {Kind.sw1, Kind.sw2, Kind.swi, Kind.swd, Kind.pb, Kind.dimmer, Kind.fanreg};
 
 /// The nets of the board when every switch is open: terminals joined by wires,
 /// bars, and the always-closed paths of breakers and meters.
@@ -64,6 +64,7 @@ Nets netsOf(Sim s, {bool throughDevices = true}) {
         if (throughDevices) n.join(t('in'), t('out'));
       case Kind.rcd:
       case Kind.meter:
+      case Kind.mcb2:
         if (throughDevices) {
           n.join(t('Li'), t('Lo'));
           n.join(t('Ni'), t('No'));
@@ -178,6 +179,14 @@ List<Issue> diagnose(Sim s, {bool checkColours = true}) {
             'الأجهزة هتشتغل، بس فيها مفاتيح بتقطع طرف واحد، فممكن يبقى الجهاز مطفي وجواه فاز. التزم: L شمال، N يمين حسب علامات البريزة.',
             terms: {t('L'), t('N')}));
       }
+    }
+    if (p.kind == Kind.heater && roleOf(t('PE')) != Role.earth && s.wires.any((w) => w.touches(t('L')))) {
+      out.add(Issue(false, 'السخان ${p.id} من غير أرضي',
+          'جسم السخان معدن وفيه مية: لازم يتوصل بالأرضي عشان لو حصل تسريب مفتاح التسريب يفصل.', terms: {t('PE')}));
+    }
+    if ((p.kind == Kind.pir || p.kind == Kind.photocell) && s.wires.any((w) => w.touches(t('O'))) && roleOf(t('N')) != Role.neutral) {
+      out.add(Issue(false, 'الحساس ${p.id} محتاج نيوترال',
+          'الحساس (حركة أو خلية ضوئية) جواه دايرة إلكترونية لازم تتغذى: L و N، والخرج (Lout) يروح للحمل.', terms: {t('N')}));
     }
     if (jboxKinds.contains(p.kind)) {
       for (final x in p.type.terms) {

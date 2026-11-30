@@ -4,7 +4,7 @@ Front faces -Y, Z up, units mm (kit helpers). Every device that takes wires sits
 grey training-board terminal strip whose screw terminals face the front, so the board
 view can show where each wire lands. Terminal empties are TERM_<id>.
 
-    python residential.py              # every model -> wiring/app/assets/models/<name>.glb
+    python residential.py              # every model -> wiring/models/glb/<name>.glb
     python residential.py sw1 lamp     # only these
     python residential.py --hero ...   # also a studio render (assets/renders/<name>.jpg)
 """
@@ -21,7 +21,7 @@ import kit  # noqa: E402
 import lib  # noqa: E402
 from kit import B, CYL, T  # noqa: E402
 
-OUT = os.path.join(HERE, "..", "app", "assets", "models")
+OUT = os.path.join(HERE, "glb")
 REN = os.path.join(HERE, "out")
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(REN, exist_ok=True)
@@ -315,6 +315,111 @@ def supply(M):
         T(lab, x, -3.1, 35, 5, C["wink"], "body")
 
 
+def dp_switch(on):
+    """double-pole switch 20A for a water heater or an air conditioner, with a neon"""
+    def build(M):
+        C = C_(M)
+        zc = plate(C, "body", z0=19)
+        B(-31, 31, -10.5, -8.5, zc - 33, zc + 33, C["plate2"], "body", bw=1.5)
+        o = B(-24, 24, -19, -10, zc - 24, zc + 16, C["red"], "body", bw=2.5)
+        o.rotation_euler = (math.radians(-7 if on else 7), 0, 0)
+        T("I" if on else "O", 0, -21, zc - 4, 9, C["wink"], "body")
+        CYL(3.2, -12, -9, 0, zc + 25, glow("r_neon_on", (1.0, 0.25, 0.05), 12.0) if on else C["dark"], "body", axis="Y", bw=0.4)
+        T("20A", -20, -10.6, zc + 25, 4, C["ink"], "body")
+        strip(C, M, "mech", [-27, -9, 9, 27], 9, ["Li", "Ni", "Lo", "No"])
+    return build
+
+
+def heater(on):
+    """water heater (electric boiler) with its terminal cover"""
+    def build(M):
+        C = C_(M)
+        CYL(70, -40, 40, 0, 120, C["plate"], "body", axis="Y", bw=6, verts=96)
+        CYL(62, -43, -40, 0, 120, C["plate2"], "body", axis="Y", bw=1, verts=96)
+        T("WATER HEATER", 0, -43.4, 150, 9, C["ink"], "body")
+        T("220V", 0, -43.4, 134, 6, C["ink"], "body")
+        CYL(18, -48, -43, 0, 95, C["plate"], "body", axis="Y", bw=1.5, verts=64)
+        B(-1.5, 1.5, -50, -48, 95, 109, C["dark"], "body", bw=0.3)
+        CYL(3.5, -47, -43, 30, 95, glow("r_heat_on", (1.0, 0.35, 0.05), 14.0) if on else C["dark"], "body", axis="Y", bw=0.4)
+        for x in (-25, 25):
+            CYL(4, -6, 6, x, 40, C["chrome"], "body", axis="Z", bw=0.4)
+            CYL(3, 0, 40, x, 0, C["chrome"], "body", axis="Z", bw=0.3)
+        strip(C, M, "mech", [-20, 0, 20], 12, ["L", "N", "PE"], y=-36)
+    return build
+
+
+def ceiling_fan(M):
+    C = C_(M)
+    CYL(22, 196, 210, 0, 0, C["plate"], "body", axis="Z", bw=2.0, verts=64)
+    CYL(4, 150, 196, 0, 0, C["steel"], "body", axis="Z", bw=0.5)
+    CYL(34, 128, 150, 0, 0, C["plate"], "body", axis="Z", bw=4.0, verts=96)
+    CYL(30, 120, 128, 0, 0, C["plate2"], "body", axis="Z", bw=2.0, verts=96)
+    for sx in (-1, 1):
+        o = B(sx * 30, sx * 125, -16, 16, 133, 137, C["wood"], "body", bw=2.0)
+    B(-14, 14, -16, 16, 133, 137, C["wood"], "body", bw=2.0)
+    strip(C, M, "mech", [-14, 14], 104, ["L", "N"], y=-36)
+
+
+def fan_regulator(M):
+    C = C_(M)
+    zc = plate(C, "body", z0=19)
+    B(-31, 31, -10.5, -8.5, zc - 33, zc + 33, C["plate2"], "body", bw=1.5)
+    CYL(20, -24, -10, 0, zc, C["plate2"], "body", axis="Y", bw=1.5, verts=64)
+    CYL(16, -28, -24, 0, zc, C["plate"], "body", axis="Y", bw=1.0, verts=64)
+    B(-1.2, 1.2, -28.5, -27.5, zc + 6, zc + 15, C["dark"], "body", bw=0.3)
+    for k, lab in enumerate(["0", "1", "2", "3", "4", "5"]):
+        a = math.radians(-150 + k * 60)
+        T(lab, 25 * math.sin(a), -10.6, zc + 25 * math.cos(a), 4, C["ink"], "body")
+    T("FAN", 0, -10.6, zc - 30, 4, C["ink"], "body")
+    strip(C, M, "mech", [-10, 10], 9, ["L", "1"])
+
+
+def exhaust(M):
+    C = C_(M)
+    B(-60, 60, -6, 10, 0, 120, C["plate"], "body", bw=4.0)
+    CYL(48, -8, -6, 0, 60, C["plate2"], "body", axis="Y", bw=1.0, verts=96)
+    for k in range(9):
+        zz = 22 + k * 9.5
+        hw = math.sqrt(max(0.0, 46 ** 2 - (zz - 60) ** 2))
+        B(-hw, hw, -10, -8, zz - 1.5, zz + 1.5, C["plate"], "body", bw=0.4)
+    CYL(10, -12, -8, 0, 60, C["plate2"], "body", axis="Y", bw=1.0)
+    T("EXHAUST", 0, -6.2, 8, 5, C["ink"], "body")
+    strip(C, M, "mech", [-14, 14], -10, ["L", "N"], y=-6)
+
+
+def pir(on):
+    def build(M):
+        C = C_(M)
+        zc = plate(C, "body", w=70, h=86, z0=19)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=20 * kit.mm, location=(0, -9 * kit.mm, (zc + 8) * kit.mm), segments=48, ring_count=24)
+        d = bpy.context.object
+        d.scale.y = 0.7
+        d.data.materials.append(C["frost"])
+        lib._sel(d)
+        bpy.ops.object.shade_smooth()
+        kit.G["body"].append(d)
+        CYL(2.4, -12, -9, 0, zc - 24, glow("r_pir_on", (1.0, 0.05, 0.05), 12.0) if on else C["dark"], "body", axis="Y", bw=0.3)
+        T("PIR", 0, -9.2, zc - 32, 4, C["ink"], "body")
+        strip(C, M, "mech", [-18, 0, 18], 9, ["L", "N", "O"])
+    return build
+
+
+def photocell(on):
+    def build(M):
+        C = C_(M)
+        B(-30, 30, -4, 30, 0, 64, C["plate"], "body", bw=3.0)
+        CYL(16, 64, 74, 0, 13, C["plate2"], "body", axis="Z", bw=1.5, verts=64)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=14 * kit.mm, location=(0, 13 * kit.mm, 76 * kit.mm), segments=48, ring_count=24)
+        d = bpy.context.object
+        d.data.materials.append(glow("r_pc_on", (1.0, 0.75, 0.2), 4.0) if on else C["frost"])
+        lib._sel(d)
+        bpy.ops.object.shade_smooth()
+        kit.G["body"].append(d)
+        T("DAY/NIGHT", 0, -4.2, 52, 4, C["ink"], "body")
+        strip(C, M, "mech", [-16, 0, 16], 26, ["L", "N", "O"], y=-4)
+    return build
+
+
 # --------------------------------------------------------------------- tools
 def pliers(kind):
     def build(M):
@@ -422,6 +527,11 @@ MODELS = {
     "ballast": (ballast, "بلاست"), "starter": (starter, "ستارتر"),
     "stair": (stair_timer, "ماكينة السلم"), "driver": (driver, "درايفر"),
     "ledpanel_0": (led_panel(False), "كشاف LED"), "ledpanel_1": (led_panel(True), "كشاف LED"),
+    "dpsw_0": (dp_switch(False), "مفتاح سخان"), "dpsw_1": (dp_switch(True), "مفتاح سخان"),
+    "heater_0": (heater(False), "سخان"), "heater_1": (heater(True), "سخان"),
+    "fan": (ceiling_fan, "مروحة سقف"), "fanreg": (fan_regulator, "منظم مروحة"), "exhaust": (exhaust, "شفاط"),
+    "pir_0": (pir(False), "حساس حركة"), "pir_1": (pir(True), "حساس حركة"),
+    "pc_0": (photocell(False), "خلية ضوئية"), "pc_1": (photocell(True), "خلية ضوئية"),
     "jbox4": (jbox(4), "علبة 4"), "jbox6": (jbox(6), "علبة 6"), "jbox8": (jbox(8), "علبة 8"), "jbox10": (jbox(10), "علبة 10"),
     # tools and materials (3D viewer / library only)
     "pliers": (pliers("pliers"), "زرادية"), "cutter": (pliers("cutter"), "قصافة"),

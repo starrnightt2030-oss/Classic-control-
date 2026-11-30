@@ -13,7 +13,8 @@ import '../../sim/solver.dart';
 const double kPitch = 5.0;
 
 /// board size (mm)
-const boardSize = Size(1000, 620);
+/// the drawing area in mm; the lab sizes it to the screen
+Size boardSize = const Size(1000, 620);
 
 Offset? termAt(Sim s, String key) {
   final i = key.indexOf('.');

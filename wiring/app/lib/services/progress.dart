@@ -98,4 +98,25 @@ class Progress extends ChangeNotifier {
     await _p?.remove('board:$name');
     notifyListeners();
   }
+
+  Future<void> renameBoard(String from, String to) async {
+    final j = board(from);
+    if (j == null || to.isEmpty || from == to) return;
+    final l = boards();
+    final i = l.indexOf(from);
+    if (i < 0) return;
+    l[i] = to;
+    await _p?.setStringList('boards', l);
+    await _p?.setString('board:$to', j);
+    await _p?.remove('board:$from');
+    notifyListeners();
+  }
+
+  /// the design on the screen, kept between launches (with its project name)
+  String? autosaved() => _p?.getString('lab:auto');
+  String autosavedName() => _p?.getString('lab:autoName') ?? '';
+  Future<void> autosave(String json, String name) async {
+    await _p?.setString('lab:auto', json);
+    await _p?.setString('lab:autoName', name);
+  }
 }

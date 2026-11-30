@@ -93,6 +93,14 @@ String spriteFor(Part p, SimResult r, Sim s) {
       return p.led ? 'ledbulb_0' : 'lamp_0';
     case Kind.lock:
       return r.locks.contains(p.id) ? 'lock_1' : 'lock_0';
+    case Kind.dpsw:
+      return p.on ? 'dpsw_1' : 'dpsw_0';
+    case Kind.heater:
+      return (r.run[p.id] ?? 0) > .2 ? 'heater_1' : 'heater_0';
+    case Kind.pir:
+      return p.on ? 'pir_1' : 'pir_0';
+    case Kind.photocell:
+      return p.on ? 'pc_1' : 'pc_0';
     default:
       return p.type.sprite;
   }
@@ -481,6 +489,35 @@ class BoardPainter extends CustomPainter {
         }
       case Kind.ballast:
         tag(c, '${p.watts}W', Offset(sz.width / 2, sz.height + 4), size: 3.8);
+      case Kind.mcb2:
+        final open = s.tripped.contains(p.id) || s.hasFault(FaultKind.mcbFaulty, p.id);
+        if (open) tag(c, 'OFF', Offset(sz.width / 2, sz.height * .33), size: 4, bg: const Color(0xFF2E7D32));
+        tag(c, 'C${p.rating}', Offset(sz.width / 2, sz.height + 4), size: 3.8);
+      case Kind.heater:
+      case Kind.fan:
+      case Kind.exhaust:
+        final run = (r.run[p.id] ?? 0).clamp(0.0, 1.3);
+        tag(c, '${p.watts}W', Offset(sz.width / 2, sz.height + 4), size: 3.8);
+        if (run > .05 && p.kind != Kind.heater) {
+          final cc = p.kind == Kind.fan ? Offset(sz.width / 2, sz.height * .55) : Offset(sz.width / 2, sz.height * .5);
+          final rad = p.kind == Kind.fan ? sz.width * .45 : 22.0;
+          final a0 = st.t * 12 * run;
+          final arc = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round
+            ..color = const Color(0xAA29B6F6);
+          for (var k = 0; k < 3; k++) {
+            c.drawArc(Rect.fromCircle(center: cc, radius: rad), a0 + k * 2.094, .8, false, arc);
+          }
+        }
+        if (run > .05 && p.kind == Kind.heater) tag(c, 'يسخن', Offset(sz.width / 2, -6), size: 4.4, bg: const Color(0xFFE65100));
+      case Kind.fanreg:
+        tag(c, '${(p.level * 5).round()}', Offset(sz.width / 2, sz.height - 18), size: 5, bg: const Color(0xFF263244));
+      case Kind.pir:
+      case Kind.photocell:
+        tag(c, p.on ? (p.kind == Kind.pir ? 'حركة' : 'ليل') : (p.kind == Kind.pir ? 'لا حركة' : 'نهار'), Offset(sz.width / 2, -6), size: 4.2,
+            bg: p.on ? const Color(0xFF1565C0) : const Color(0xFF546E7A));
       default:
         break;
     }
@@ -810,6 +847,100 @@ class BoardPainter extends CustomPainter {
         }
         poly([tp('+'), Offset(tp('+').dx, o.dy - 16), Offset(o.dx, o.dy - 16), Offset(o.dx, o.dy - 7)], pk('+'));
         poly([tp('-'), Offset(tp('-').dx, o.dy + 14), Offset(o.dx, o.dy + 14), Offset(o.dx, o.dy + 6)], pen);
+      case Kind.mcb2:
+      case Kind.dpsw:
+        // two poles operated together (breaker × marks for the MCB)
+        final brk = p.kind == Kind.mcb2;
+        final closed = brk ? !(s.tripped.contains(p.id) || s.hasFault(FaultKind.mcbFaulty, p.id)) : p.on;
+        final ys = <double>[];
+        for (final pr in [('Li', 'Lo'), ('Ni', 'No')]) {
+          final a = tp(pr.$1), b = tp(pr.$2);
+          final top = a.dy < b.dy ? a : b, bot = a.dy < b.dy ? b : a;
+          final topT = a.dy < b.dy ? pr.$1 : pr.$2, botT = a.dy < b.dy ? pr.$2 : pr.$1;
+          if ((a.dy - b.dy).abs() > 10) {
+            final x = top.dx;
+            final y0 = top.dy + (bot.dy - top.dy) * .33, y1 = top.dy + (bot.dy - top.dy) * .66;
+            c.drawLine(top, Offset(x, y0), pk(topT));
+            poly([bot, Offset(bot.dx, y1 + 4), Offset(x, y1 + 4), Offset(x, y1)], pk(botT));
+            make(Offset(x, y1), Offset(x, y0), closed, closed && hot(topT) ? live : pen, breaker: brk);
+            ys.add((y0 + y1) / 2);
+          } else {
+            // terminals side by side (bottom strip): contact drawn above them
+            final y = a.dy - 22;
+            c.drawLine(a, Offset(a.dx, y), pk(pr.$1));
+            c.drawLine(b, Offset(b.dx, y), pk(pr.$2));
+            make(Offset(a.dx, y), Offset(b.dx, y), closed, closed && hot(pr.$1) ? live : pen, breaker: brk);
+            ys.add(y - 4);
+          }
+        }
+        final xs = [tp('Li').dx, tp('Ni').dx, tp('Lo').dx, tp('No').dx];
+        final y = ys.reduce(math.min) - 4;
+        dashed(Offset(xs.reduce(math.min), y), Offset(xs.reduce(math.max), y));
+        text(c, brk ? 'C${p.rating}' : '20A', Offset(sz.width / 2, 12), size: 5, color: ink);
+      case Kind.heater:
+        // heating element: resistor box with heat lines
+        final run = (r.run[p.id] ?? 0) > .05;
+        final box = Rect.fromCenter(center: Offset(sz.width / 2, sz.height * .45), width: 46, height: 18);
+        if (run) c.drawRect(box.inflate(3), Paint()..color = const Color(0x44FF7043));
+        c.drawRect(box, run ? live : pen);
+        for (var k = -1; k <= 1; k++) {
+          final x = box.center.dx + k * 12;
+          c.drawLine(Offset(x, box.top + 4), Offset(x, box.bottom - 4), thin);
+        }
+        text(c, '${p.watts}W', box.topCenter + const Offset(0, -7), size: 5, color: ink);
+        poly([tp('L'), Offset(tp('L').dx, box.bottom + 8), Offset(box.left + 6, box.bottom + 8), Offset(box.left + 6, box.bottom)], pk('L'));
+        poly([tp('N'), Offset(tp('N').dx, box.bottom + 12), Offset(box.right - 6, box.bottom + 12), Offset(box.right - 6, box.bottom)], pen);
+        poly([tp('PE'), Offset(tp('PE').dx, box.bottom + 4)], thin);
+        _earthSym(c, Offset(tp('PE').dx, box.bottom), pen);
+      case Kind.fan:
+      case Kind.exhaust:
+        // motor: circle with M~
+        final run = (r.run[p.id] ?? 0);
+        final o = Offset(sz.width / 2, sz.height * .5);
+        if (run > .05) c.drawCircle(o, 17, Paint()..color = const Color(0x3329B6F6));
+        c.drawCircle(o, 13, run > .05 ? live : pen);
+        text(c, 'M', o + const Offset(0, -3), size: 8, color: ink, w: FontWeight.w700);
+        text(c, '~', o + const Offset(0, 6), size: 6, color: ink);
+        text(c, p.kind == Kind.fan ? 'مروحة ${p.watts}W' : 'شفاط ${p.watts}W', o + const Offset(0, -21), size: 4.5, color: ink);
+        poly([tp('L'), Offset(tp('L').dx, o.dy + 18), Offset(o.dx - 5, o.dy + 18), Offset(o.dx - 5, o.dy + 12)], pk('L'));
+        poly([tp('N'), Offset(tp('N').dx, o.dy + 22), Offset(o.dx + 5, o.dy + 22), Offset(o.dx + 5, o.dy + 12)], pen);
+      case Kind.fanreg:
+        final a = Offset(tp('L').dx, 52), b = Offset(tp('1').dx, 52);
+        c.drawLine(tp('L'), a, pk('L'));
+        c.drawLine(tp('1'), b, pk('1'));
+        final box = Rect.fromLTRB(a.dx + 3, 47, b.dx - 3, 57);
+        c.drawLine(a, Offset(box.left, 52), pk('L'));
+        c.drawLine(Offset(box.right, 52), b, pk('1'));
+        c.drawRect(box, pen);
+        c.drawLine(Offset(box.left - 2, 62), Offset(box.right + 3, 40), pen);
+        c.drawLine(Offset(box.right + 3, 40), Offset(box.right, 40.5), pen);
+        c.drawLine(Offset(box.right + 3, 40), Offset(box.right + 2.2, 43), pen);
+        text(c, 'سرعة ${(p.level * 5).round()}', Offset(sz.width / 2, 72), size: 5, color: ink);
+      case Kind.pir:
+      case Kind.photocell:
+        // sensor box: a make contact L -> Lout worked by the sensor
+        final box = Rect.fromLTWH(6, 14, sz.width - 12, tp('L').dy - 24);
+        c.drawRect(box, pen);
+        final a = Offset(tp('L').dx, box.bottom - 10), b = Offset(tp('O').dx, box.bottom - 10);
+        c.drawLine(tp('L'), a, pk('L'));
+        c.drawLine(tp('O'), b, pk('O'));
+        make(a, b, p.on, p.on && hot('L') ? live : pen);
+        c.drawLine(tp('N'), Offset(tp('N').dx, box.bottom), pen);
+        final o = Offset(sz.width / 2, box.top + 12);
+        if (p.kind == Kind.pir) {
+          text(c, 'PIR', o, size: 6, color: ink, w: FontWeight.w700);
+          for (final k in [1.0, 2.0]) {
+            c.drawArc(Rect.fromCircle(center: o + const Offset(14, 0), radius: 3 * k), -.8, 1.6, false, thin);
+          }
+        } else {
+          c.drawCircle(o, 6, pen);
+          for (final dx in [-6.0, 0.0]) {
+            final a0 = o + Offset(dx - 8, -10), a1 = o + Offset(dx - 3, -5);
+            c.drawLine(a0, a1, thin);
+            c.drawLine(a1, a1 + const Offset(-3, 0), thin);
+            c.drawLine(a1, a1 + const Offset(0, -3), thin);
+          }
+        }
     }
   }
 
@@ -854,7 +985,7 @@ class _IconPainter extends CustomPainter {
   _IconPainter(this.kind, this.skin) : super(repaint: Sprites.i.ready);
   @override
   void paint(Canvas c, Size size) {
-    final p = Part('', kind, const Offset(4, 4), watts: kind == Kind.lamp ? 60 : kind == Kind.tube || kind == Kind.ballast ? 40 : 0);
+    final p = Part('', kind, const Offset(4, 4), watts: defaultWatts(kind));
     final sim = Sim(parts: [p]);
     final st = BoardState(sim: sim, res: SimResult(), skin: skin, t: 0, fx: Fx(), showLabels: false);
     final bp = BoardPainter(st);

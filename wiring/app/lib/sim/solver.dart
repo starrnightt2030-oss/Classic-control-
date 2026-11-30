@@ -78,6 +78,8 @@ class SimResult {
   final Set<String> panels = {};
   final Map<String, bool> sockets = {}; // id -> live with correct polarity
   final Map<String, double> meterW = {};
+  final Map<String, double> run = {}; // heater/fan/exhaust: 0..1 of rated power
+  final Set<String> sensing = {}; // pir/photocell powered
   final Map<String, double> amps = {}; // breakers/meter current
   final Set<String> newlyTripped = {};
   final List<String> notes = [];
@@ -207,7 +209,7 @@ _Net _build(Sim s, {required bool sources, Map<String, bool>? stairClosed}) {
         if (!s.hasFault(FaultKind.lampBurnt, p.id)) r(p, 'L', 'N', mains * mains / math.max(1, p.watts));
       case Kind.socket:
         // a plugged load, or the tiny current of the tester lamp used to check the outlet
-        r(p, 'L', 'N', p.plug ? mains * mains / 1000 : 1e6);
+        r(p, 'L', 'N', p.plug ? mains * mains / math.max(1, p.watts > 0 ? p.watts : 1000) : 1e6);
       case Kind.bell:
         if (!s.hasFault(FaultKind.bellDead, p.id)) r(p, '1', '2', mains * mains / 10);
       case Kind.lock:
@@ -226,6 +228,26 @@ _Net _build(Sim s, {required bool sources, Map<String, bool>? stairClosed}) {
         if (!s.hasFault(FaultKind.driverDead, p.id)) r(p, 'L', 'N', mains * mains / 20);
       case Kind.ledpanel:
         break;
+      case Kind.mcb2:
+        if (!s.tripped.contains(p.id) && !s.hasFault(FaultKind.mcbFaulty, p.id)) {
+          r(p, 'Li', 'Lo', _rClosed, '${p.id}#L');
+          r(p, 'Ni', 'No', _rClosed, '${p.id}#N');
+        }
+      case Kind.dpsw:
+        if (p.on && !broken) {
+          j(p, 'Li', 'Lo');
+          j(p, 'Ni', 'No');
+        }
+      case Kind.heater:
+      case Kind.fan:
+      case Kind.exhaust:
+        r(p, 'L', 'N', mains * mains / math.max(1, p.watts));
+      case Kind.fanreg:
+        if (p.level > 0.03 && !broken) r(p, 'L', '1', (1 - p.level) * 600 + _rClosed);
+      case Kind.pir:
+      case Kind.photocell:
+        r(p, 'L', 'N', mains * mains / 1, '${p.id}#sense');
+        if (p.on && !broken) j(p, 'L', 'O');
     }
   }
   for (final f in s.faults.where((f) => f.kind == FaultKind.leakToEarth)) {
@@ -332,7 +354,7 @@ SimResult simulate(Sim s) {
     for (final r in n.res) {
       final p = s.part(r.tag.split('#').first);
       if (p == null) continue;
-      if (p.kind == Kind.mcb) {
+      if (p.kind == Kind.mcb || (p.kind == Kind.mcb2 && r.tag.endsWith('#L'))) {
         final i = cur(r).abs();
         res.amps[p.id] = i;
         if (i > p.rating * 1.05) {
@@ -444,6 +466,14 @@ void _fill(Sim s, SimResult res, _Net? n, Map<String, double>? v) {
       case Kind.meter:
         final i = (at('${p.id}.Li') - at('${p.id}.Lo')) / _rClosed;
         res.meterW[p.id] = (i * at('${p.id}.Lo')).abs();
+      case Kind.heater:
+      case Kind.fan:
+      case Kind.exhaust:
+        final d = dv('L', 'N');
+        if (d > 20) res.run[p.id] = math.min(1.3, d * d / (mains * mains));
+      case Kind.pir:
+      case Kind.photocell:
+        if (dv('L', 'N') > 150) res.sensing.add(p.id);
       case Kind.ledpanel:
         for (final d in s.parts.where((d) => d.kind == Kind.driver && !s.hasFault(FaultKind.driverDead, d.id))) {
           final powered = (at('${d.id}.L') - at('${d.id}.N')).abs() > 150;

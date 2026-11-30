@@ -27,7 +27,20 @@ enum Kind {
   supply, mcb, rcd, meter, nbar, ebar, jbox, jbox6, jbox8, jbox10,
   sw1, sw2, swi, swd, pb, dimmer,
   lamp, socket, bell, lock, tube, ballast, starter, stair, driver, ledpanel,
+  mcb2, dpsw, heater, fan, fanreg, exhaust, pir, photocell,
 }
+
+/// parts that draw power from the mains and count in the load of a circuit
+const loadKinds = {Kind.lamp, Kind.socket, Kind.bell, Kind.lock, Kind.tube, Kind.driver, Kind.heater, Kind.fan, Kind.exhaust};
+
+/// protective devices that the cable calculator sizes
+const breakerKinds = {Kind.mcb, Kind.mcb2};
+
+/// standard breaker ratings (A)
+const mcbRatings = [6, 10, 16, 20, 25, 32, 40, 63];
+
+/// standard conductor sections (mm²)
+const cableSections = [1.5, 2.5, 4.0, 6.0, 10.0, 16.0];
 
 const jboxKinds = {Kind.jbox, Kind.jbox6, Kind.jbox8, Kind.jbox10};
 
@@ -79,7 +92,28 @@ final partTypes = <Kind, PartType>{
   Kind.stair: PartType(Kind.stair, 'ماكينة السلم', 'Staircase timer', 'stair', [('L', 'L'), ('N', 'N'), ('S', '3'), ('O', '4')]),
   Kind.driver: PartType(Kind.driver, 'درايفر LED', 'LED driver', 'driver', [('L', 'L'), ('N', 'N'), ('+', '+'), ('-', '−')]),
   Kind.ledpanel: PartType(Kind.ledpanel, 'كشاف LED', 'LED panel', 'ledpanel_0', [('+', '+'), ('-', '−')]),
+  Kind.mcb2: PartType(Kind.mcb2, 'قاطع آلي ثنائي', 'MCB 2P', 'mcb_2p', [('Li', '1'), ('Lo', '2'), ('Ni', '3'), ('No', '4')]),
+  Kind.dpsw: PartType(Kind.dpsw, 'مفتاح سخان ثنائي القطب', 'DP switch 20A', 'dpsw_0', [('Li', 'L'), ('Ni', 'N'), ('Lo', 'L'), ('No', 'N')]),
+  Kind.heater: PartType(Kind.heater, 'سخان مياه', 'Water heater', 'heater_0', [('L', 'L'), ('N', 'N'), ('PE', 'PE')]),
+  Kind.fan: PartType(Kind.fan, 'مروحة سقف', 'Ceiling fan', 'fan', [('L', 'L'), ('N', 'N')]),
+  Kind.fanreg: PartType(Kind.fanreg, 'منظم سرعة مروحة', 'Fan regulator', 'fanreg', [('L', 'L'), ('1', 'L1')]),
+  Kind.exhaust: PartType(Kind.exhaust, 'شفاط', 'Exhaust fan', 'exhaust', [('L', 'L'), ('N', 'N')]),
+  Kind.pir: PartType(Kind.pir, 'حساس حركة', 'Motion sensor', 'pir_0', [('L', 'L'), ('N', 'N'), ('O', 'Lout')]),
+  Kind.photocell: PartType(Kind.photocell, 'خلية ضوئية', 'Photocell', 'pc_0', [('L', 'L'), ('N', 'N'), ('O', 'Lout')]),
 };
+
+/// default rating of a new part (W for loads, A for breakers)
+int defaultWatts(Kind k) => switch (k) {
+      Kind.lamp => 100,
+      Kind.tube => 36,
+      Kind.ballast => 36,
+      Kind.socket => 1000,
+      Kind.heater => 2000,
+      Kind.fan => 75,
+      Kind.exhaust => 40,
+      Kind.driver => 20,
+      _ => 0,
+    };
 
 /// Rotate [v] (relative to a box centre) by [rot] quarter turns clockwise (screen axes).
 Offset rotQ(Offset v, int rot) => switch (rot & 3) {
@@ -103,8 +137,10 @@ class Part {
   bool plug; // socket has a load plugged in
   int rating; // MCB rating (A)
   int rot; // quarter turns clockwise
+  /// breakers: length of the circuit cable in metres (for the voltage drop)
+  double len;
   Part(this.id, this.kind, this.pos,
-      {this.on = false, this.on2 = false, this.level = 1, this.watts = 0, this.led = false, this.plug = false, this.rating = 10, this.rot = 0});
+      {this.on = false, this.on2 = false, this.level = 1, this.watts = 0, this.led = false, this.plug = false, this.rating = 10, this.rot = 0, this.len = 15});
 
   PartType get type => partTypes[kind]!;
 
@@ -133,14 +169,14 @@ class Part {
     return rotQ(dirs[k], rot);
   }
 
-  Part copy() => Part(id, kind, pos, on: on, on2: on2, level: level, watts: watts, led: led, plug: plug, rating: rating, rot: rot);
+  Part copy() => Part(id, kind, pos, on: on, on2: on2, level: level, watts: watts, led: led, plug: plug, rating: rating, rot: rot, len: len);
 
   Map<String, dynamic> toJson() => {
         'id': id, 'k': kind.name, 'x': pos.dx, 'y': pos.dy, 'on': on, 'on2': on2, 'lv': level,
-        'w': watts, 'led': led, 'plug': plug, 'r': rating, 'rot': rot,
+        'w': watts, 'led': led, 'plug': plug, 'r': rating, 'rot': rot, 'len': len,
       };
   static Part fromJson(Map<String, dynamic> j) => Part(j['id'], Kind.values.byName(j['k']), Offset((j['x'] as num).toDouble(), (j['y'] as num).toDouble()),
-      on: j['on'] ?? false, on2: j['on2'] ?? false, level: (j['lv'] ?? 1).toDouble(), watts: j['w'] ?? 0, led: j['led'] ?? false, plug: j['plug'] ?? false, rating: j['r'] ?? 10, rot: j['rot'] ?? 0);
+      on: j['on'] ?? false, on2: j['on2'] ?? false, level: (j['lv'] ?? 1).toDouble(), watts: j['w'] ?? 0, led: j['led'] ?? false, plug: j['plug'] ?? false, rating: j['r'] ?? 10, rot: j['rot'] ?? 0, len: (j['len'] ?? 15).toDouble());
 }
 
 /// A wire between two terminals, written as "PART.TERM".
@@ -150,12 +186,15 @@ class Wire {
   WireColor color;
   /// bend points chosen by the student or by "tidy" (board mm); empty = automatic route
   List<Offset> pts;
-  Wire(this.a, this.b, this.color, {List<Offset>? pts}) : pts = pts ?? [];
+  /// conductor cross-section in mm²
+  double sec;
+  Wire(this.a, this.b, this.color, {List<Offset>? pts, this.sec = 1.5}) : pts = pts ?? [];
   bool joins(String x, String y) => (a == x && b == y) || (a == y && b == x);
   bool touches(String t) => a == t || b == t;
-  Wire copy() => Wire(a, b, color, pts: List.of(pts));
-  Map<String, dynamic> toJson() => {'a': a, 'b': b, 'c': color.name, if (pts.isNotEmpty) 'p': [for (final o in pts) [o.dx, o.dy]]};
+  Wire copy() => Wire(a, b, color, pts: List.of(pts), sec: sec);
+  Map<String, dynamic> toJson() => {'a': a, 'b': b, 'c': color.name, 's': sec, if (pts.isNotEmpty) 'p': [for (final o in pts) [o.dx, o.dy]]};
   static Wire fromJson(Map<String, dynamic> j) => Wire(j['a'], j['b'], WireColor.values.byName(j['c']),
+      sec: (j['s'] ?? 1.5).toDouble(),
       pts: [for (final o in (j['p'] as List? ?? const [])) Offset((o[0] as num).toDouble(), (o[1] as num).toDouble())]);
 }
 

@@ -12,7 +12,7 @@ import shutil
 
 APP = pathlib.Path(__file__).resolve().parent.parent
 ICON = APP / "tool" / "icon"
-LABEL = "أكاديمية التمديدات"
+LABEL = "معمل التمديدات"
 
 
 def patch_android() -> None:
@@ -40,7 +40,7 @@ def patch_windows() -> None:
     if not main_cpp.exists():
         return
     s = main_cpp.read_text(encoding="utf-8")
-    s = re.sub(r'window\.Create\(L"[^"]*"', 'window.Create(L"Wiring Academy"', s)
+    s = re.sub(r'window\.Create\(L"[^"]*"', 'window.Create(L"Wiring Lab"', s)
     s = re.sub(r"Win32Window::Size size\(\d+, \d+\)", "Win32Window::Size size(1366, 820)", s)
     main_cpp.write_text(s, encoding="utf-8")
     cm = APP / "windows/CMakeLists.txt"

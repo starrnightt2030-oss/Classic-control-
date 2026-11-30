@@ -1,13 +1,12 @@
 name: wiring_academy
-description: "أكاديمية التمديدات الكهربية — Electrical Wiring Academy"
+description: "معمل التمديدات الكهربية — Electrical Wiring Lab"
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
 
 dependencies:
-  flutter_inappwebview: 6.1.5
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -26,15 +25,7 @@ flutter:
     - assets/images/
     - assets/sfx/
     - assets/board/
-    - assets/models/
-    - assets/renders/
     - assets/fonts/
-    - assets/web/
-    - assets/web/vendor/three/build/
-    - assets/web/vendor/three/examples/jsm/loaders/
-    - assets/web/vendor/three/examples/jsm/controls/
-    - assets/web/vendor/three/examples/jsm/environments/
-    - assets/web/vendor/three/examples/jsm/utils/
   fonts:
     - family: Cairo
       fonts:

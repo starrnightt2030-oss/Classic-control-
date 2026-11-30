@@ -129,6 +129,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   /// what is wrong in the wiring of the running panel, and the one the user is looking at
   List<WiringIssue> issues = const [];
   Nets? _issuesFor;
+  /// every problem seen since the panel started (some only show while a button is held):
+  /// kept until its part works, the user closes it, or the panel is stopped
+  final Map<String, WiringIssue> _seen = {};
   int? _issueSel;
   /// problems the user closed in the panel (by title); they come back if they are still
   /// there the next time the panel is started
@@ -1699,12 +1702,14 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         _plungerBy.clear();
         issues = const [];
         _issuesFor = null;
+        _seen.clear();
         _issueSel = null;
       });
       return;
     }
     final l = doc.toLab();
     _dismissed.clear();
+    _seen.clear();
     fault?.applyTo(l);
     AudioService.instance.sfx('mcb_on');
     l.setPower(true);
@@ -1861,13 +1866,32 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     if (!force && identical(l.nets, _issuesFor)) return;
     _issuesFor = l.nets;
     final before = issues.length;
-    issues = wiringIssues(l);
+    final cur = wiringIssues(l);
+    final curTitles = {for (final i in cur) i.title};
+    for (final i in cur) {
+      _seen[i.title] = i;
+    }
+    // a problem that has gone by itself stays until its part actually works
+    _seen.removeWhere((t, i) => !curTitles.contains(t) && (i.subject == null ? i.error == false : _works(l, i.subject!)));
+    issues = [...cur, ..._seen.values.where((i) => !curTitles.contains(i.title))];
     if (_issueSel != null && _issueSel! >= issues.length) _issueSel = null;
     if (issues.length != before) _issueSel = null;
     // a fixed problem leaves the panel by itself
     final now = {for (final i in issues) i.title};
     _dismissed.retainWhere(now.contains);
     _expanded.retainWhere(now.contains);
+  }
+
+  /// does part [id] do its job now (a coil pulled in, a lamp lit, a motor turning)?
+  bool _works(Lab l, String id) {
+    final c = l.byId(id);
+    if (c == null) return true;
+    return switch (c.type) {
+      'kc' || 'relay' || 'timer' || 'counter' => c.s.on && !c.s.chat,
+      'lamp' => c.s.v > c.num_('V') * 0.6,
+      'motor' || 'motor1' => motorRunning(l, id),
+      _ => false,
+    };
   }
 
   /// terminals to ring in red: the chosen problem, or all of them
@@ -1932,6 +1956,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                   visualDensity: VisualDensity.compact,
                   onPressed: () => setState(() {
                     _dismissed.add(it.title);
+                    _seen.remove(it.title);
                     if (sel) _issueSel = null;
                   }),
                   icon: const Icon(Icons.close_rounded, size: 18, color: CC.muted),

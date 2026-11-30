@@ -7,7 +7,10 @@ class WiringIssue {
   final Set<String> terms;
   /// true: the circuit can't work like this · false: a warning
   final bool error;
-  const WiringIssue(this.title, this.why, this.terms, {this.error = true});
+  /// the part the problem is about (a coil, a lamp, a motor), if any: once it works, a
+  /// problem that was seen only for a moment (while a button was held) is over
+  final String? subject;
+  const WiringIssue(this.title, this.why, this.terms, {this.error = true, this.subject});
 }
 
 String _phName(String? k) => switch (k) {
@@ -31,7 +34,7 @@ List<WiringIssue> wiringIssues(Lab l) {
   final olOpen = l.comps.any((c) => c.type == 'ol' && c.s.trip);
 
   for (final c in l.chatterInfo) {
-    out.add(WiringIssue('${c.id} بيفصل ويوصل في نفس الوقت', c.why, c.terms));
+    out.add(WiringIssue('${c.id} بيفصل ويوصل في نفس الوقت', c.why, c.terms, subject: c.id));
   }
   final sh = l.short;
   if (sh != null) {
@@ -50,7 +53,7 @@ List<WiringIssue> wiringIssues(Lab l) {
         final miss = wired(a) ? ends[1] : ends[0];
         out.add(WiringIssue('$name $id: الطرف $miss مش متوصل',
             'الملف (أو اللمبة) محتاج طرفين: واحد جاي من الفاز عن طريق الضواغط والتلامسات، والتاني راجع مباشرة للنيوترال (أو الطرف الراجع للمحوّل). من غير الطرف $miss عمره ما هيشتغل.',
-            {'$id.$miss'}));
+            {'$id.$miss'}, subject: id));
       } else if (on && wired(a)) {
         final pa = n.pot(a), pb = n.pot(b);
         final win = c.t.coil != null ? l.coilWindow(c) : null;
@@ -58,20 +61,20 @@ List<WiringIssue> wiringIssues(Lab l) {
         if (pa != null && pb == null && !olOpen) {
           out.add(WiringIssue('$name $id: الطرف ${ends[1]} مش راجع لمصدر',
               'الطرف ${ends[0]} عليه ${_phName(pa.key)} بس الطرف ${ends[1]} مش واصل للنيوترال، فمفيش فرق جهد على $name. وصّل ${ends[1]} بالنيوترال (أو الطرف الراجع).',
-              {b}));
+              {b}, subject: id));
         } else if (pb != null && pa == null && pb.key != 'N' && pb.key != '0V' && pb.key != 'S0') {
           out.add(WiringIssue('$name $id: الفاز داخل من الطرف الغلط',
               'الطرف ${ends[1]} عليه ${_phName(pb.key)}. الفاز بيدخل من ${ends[0]} بعد الضواغط والتلامسات، و${ends[1]} يرجع للنيوترال.', {b},
-              error: false));
+              error: false, subject: id));
         } else if (pa != null && pb != null && pa.g == pb.g && v < 5) {
           out.add(WiringIssue('$name $id: الطرفين على نفس الجهد',
-              'الطرفين ${ends[0]} و${ends[1]} عليهم ${_phName(pa.key)}، فمفيش فرق جهد. غالبًا الطرف الراجع متوصل بنفس الفاز بدل النيوترال.', {a, b}));
+              'الطرفين ${ends[0]} و${ends[1]} عليهم ${_phName(pa.key)}، فمفيش فرق جهد. غالبًا الطرف الراجع متوصل بنفس الفاز بدل النيوترال.', {a, b}, subject: id));
         } else if (win != null && v > win[1] * 1.3) {
           out.add(WiringIssue('ملف $id عليه ${v.round()} فولت',
-              'الملف جهده ${(win[0] / 0.8).round()} فولت تقريبًا والجهد عليه ${v.round()} فولت: غالبًا متوصل بين فازتين بدل فاز ونيوترال، وهيتحرق.', {a, b}));
+              'الملف جهده ${(win[0] / 0.8).round()} فولت تقريبًا والجهد عليه ${v.round()} فولت: غالبًا متوصل بين فازتين بدل فاز ونيوترال، وهيتحرق.', {a, b}, subject: id));
         } else if (win != null && v > 5 && v < win[0]) {
           out.add(WiringIssue('ملف $id عليه ${v.round()} فولت بس',
-              'الجهد أقل من اللازم لجذب الملف، فبيطن ومش بيقفل. راجع جهد الملف في الخصائص ومصدر دايرة التحكم.', {a, b}));
+              'الجهد أقل من اللازم لجذب الملف، فبيطن ومش بيقفل. راجع جهد الملف في الخصائص ومصدر دايرة التحكم.', {a, b}, subject: id));
         }
       }
     }
@@ -102,7 +105,7 @@ List<WiringIssue> wiringIssues(Lab l) {
       if (live.contains(true) && live.contains(false)) {
         final dead = [for (var i = 0; i < 3; i++) if (!live[i]) ts[i]];
         out.add(WiringIssue('المحرك $id واصله فاز ناقص',
-            'الطرف ${dead.join(' و')} مفيهوش جهد. تتبّع الفاز ده من القاطع للكونتاكتور للأوفرلود لحد المحرك: فيه سلك ناقص أو قطب مفتوح.', {for (final t in dead) '$id.$t'}));
+            'الطرف ${dead.join(' و')} مفيهوش جهد. تتبّع الفاز ده من القاطع للكونتاكتور للأوفرلود لحد المحرك: فيه سلك ناقص أو قطب مفتوح.', {for (final t in dead) '$id.$t'}, subject: id));
       } else if (!live.contains(false)) {
         final keys = [for (final t in ts) n.phaseOf('$id.$t')];
         if (keys.toSet().length < 3) {
@@ -222,7 +225,8 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired, bool ol
       final o = other[0] == c.id ? other[1] : other[0];
       out.add(WiringIssue('${c.id} ممنوع بالتعشيق الميكانيكي',
           'ملف ${c.id} واخد كهربا بس القفل الميكانيكي مانعه${o.isEmpty ? '' : ' لأن $o شغال أو كان عايز يشتغل معاه في نفس اللحظة'}. لو الاتنين بياخدوا كهربا مع بعض، فيه سلك موصّل ملفين على نفس الضاغط.',
-          {a1, a2}));
+          {a1, a2},
+          subject: c.id));
       continue;
     }
     if (n.pot(a2) == null || n.live(a1)) continue;
@@ -250,7 +254,8 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired, bool ol
     if (gates.isEmpty) {
       out.add(WiringIssue('ملف ${c.id}: مفيش طريق للفاز',
           'مفيش أي مسار (حتى لو قفلت كل الضواغط) يوصّل الفاز لطرف A1. فيه سلك ناقص بين القاطع وضاغط الإيقاف والتشغيل وطرف A1 بتاع ${c.id}.',
-          {a1}));
+          {a1},
+          subject: c.id));
       continue;
     }
     final why = <String>[];
@@ -267,7 +272,8 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired, bool ol
     out.add(WiringIssue('ملف ${c.id} مش واصله كهربا',
         'الجهد واصل لحد ${why.length == 1 ? 'تلامس' : 'تلامسات'} مفتوحة قبل الملف: ${why.join('، ')}. ${olOpen ? '' : 'لو ده مش المقصود، راجع مكان السلك ده في التوصيل.'}',
         {...terms, a1},
-        error: false));
+        error: false,
+        subject: c.id));
   }
   return out;
 }

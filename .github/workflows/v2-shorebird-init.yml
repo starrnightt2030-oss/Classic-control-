@@ -1,0 +1,56 @@
+name: v2 code push setup (once)
+
+# Creates the Shorebird app for Classic Control and commits v2/app/shorebird.yaml (its
+# app_id is not a secret). Needs the SHOREBIRD_TOKEN secret: a service-account API key with
+# the App Manager role. After this, v2-app.yml makes code-push releases and patches.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2/app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: v2-rebuild
+      - name: Already set up?
+        id: have
+        run: if [ -f shorebird.yaml ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; cat shorebird.yaml; fi
+      - uses: actions/setup-java@v5
+        if: steps.have.outputs.yes != '1'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        if: steps.have.outputs.yes != '1'
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+      - uses: shorebirdtech/setup-shorebird@v1
+        if: steps.have.outputs.yes != '1'
+      - name: shorebird init
+        if: steps.have.outputs.yes != '1'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          test -n "$SHOREBIRD_TOKEN" || { echo "::error::add the SHOREBIRD_TOKEN secret first"; exit 1; }
+          flutter create --platforms=android --org com.eldawly --project-name classic_control .
+          python3 tool/patch_platforms.py
+          flutter pub get
+          shorebird init --force
+          cat shorebird.yaml
+          grep -q '^auto_update' shorebird.yaml || echo 'auto_update: true' >> shorebird.yaml
+      - name: Commit shorebird.yaml
+        if: steps.have.outputs.yes != '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shorebird.yaml
+          git commit -m "Code push: shorebird.yaml (app_id) from shorebird init"
+          git push origin HEAD:v2-rebuild

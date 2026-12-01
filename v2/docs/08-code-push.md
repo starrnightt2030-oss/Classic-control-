@@ -15,11 +15,9 @@
 - التطبيق (`update_service.dart`): لو الـ APK المتثبّت هو الأساس، مش بيطلب APK. بينزّل الباتش (`shorebird_code_push`) ويقول «اقفل التطبيق وافتحه».
 
 ## المطلوب مرة واحدة (صاحب التطبيق)
-1. ادخل https://console.shorebird.dev وسجّل دخول (مجاني لحد 5000 تثبيت باتش في الشهر).
-2. اعمل App جديد باسم Classic Control، وانسخ الـ `app_id` بتاعه. الـ app_id مش سر، ويتكتب في `v2/app/shorebird.yaml`:
-   ```yaml
-   app_id: <app_id>
-   auto_update: true
-   ```
-3. من Account → API Keys اعمل مفتاح جديد، وحطه في GitHub: Settings → Secrets and variables → Actions → New secret باسم `SHOREBIRD_TOKEN`. **المفتاح ما يتكتبش في الشات ولا في الريبو.**
-4. أول بناء بعد كده هيبقى **release** (APK جديد لازم يتثبّت مرة واحدة). وبعده أي تعديل في الكود بيوصل كباتش صغير.
+الكونسول ما بيعملش تطبيقات بنفسه، التطبيق بيتعمل بـ `shorebird init`. وده بيشتغل في CI في الـ workflow اللي اسمه `v2-shorebird-init.yml`:
+1. في console.shorebird.dev ادخل على المنظمة ← Settings (أو Members) ← **Service accounts** ← Create service account. سمّيه GitHub Actions، واختار له دور **App Manager** (عشان يقدر يعمل التطبيق).
+2. تحت API keys اضغط Create key، وانسخ المفتاح.
+3. في GitHub: الريبو ← Settings ← Secrets and variables ← Actions ← New repository secret، باسم `SHOREBIRD_TOKEN` والقيمة المفتاح. **المفتاح ما يتكتبش في الشات ولا في الريبو.**
+4. شغّل workflow «v2 code push setup (once)». هيعمل التطبيق في Shorebird ويحفظ `v2/app/shorebird.yaml` (فيه الـ app_id، ومش سري).
+5. أول بناء بعد كده هيبقى **release** (APK جديد لازم يتثبّت مرة واحدة)، وبعده أي تعديل في الكود بيوصل كباتش صغير.

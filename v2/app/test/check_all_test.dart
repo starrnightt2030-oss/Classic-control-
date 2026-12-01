@@ -13,7 +13,7 @@ void main() {
       l.setPower(true);
       l.run(0.6);
       void look(String when) {
-        for (final i in wiringIssues(l)) {
+        for (final i in wiringIssues(l).where((i) => !i.hint)) {
           bad.add('${c.id} [$when] ${i.error ? 'ERR' : 'info'}: ${i.title} | ${i.why}');
         }
       }

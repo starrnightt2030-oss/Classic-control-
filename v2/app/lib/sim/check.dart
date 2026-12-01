@@ -12,7 +12,10 @@ class WiringIssue {
   final String? subject;
   /// how to put it right, step by step (empty: nothing beyond the reason)
   final String fix;
-  const WiringIssue(this.title, this.why, this.terms, {this.error = true, this.subject, this.fix = ''});
+  /// not a wiring fault but why something does not happen right now (a coil asked for
+  /// while an interlock, a timer or a stop holds it off): told once, not listed
+  final bool hint;
+  const WiringIssue(this.title, this.why, this.terms, {this.error = true, this.subject, this.fix = '', this.hint = false});
 }
 
 String _phName(String? k) => switch (k) {
@@ -424,6 +427,7 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired) {
           'ملف ${c.id} واخد كهربا بس القفل الميكانيكي مانعه${o.isEmpty ? '' : ' لأن $o شغال أو اتشد معاه في نفس اللحظة'}.',
           {a1, a2},
           subject: c.id,
+          hint: true,
           fix: o.isEmpty ? '' : 'لو ضغطت تشغيل واحد بس والاتنين خدوا كهربا، يبقى ملف $o و${c.id} متوصلين على نفس الضاغط أو نفس التلامس: افصل مسار كل ملف عن التاني، وحط تعشيق كهربي (NC كل واحد في مسار التاني).'));
       continue;
     }
@@ -449,25 +453,6 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired) {
       final rest = [for (final h in open) if (!identical(h, g)) key(h)];
       if (!_fed(l.buildNets(extra: rest), a1)) cuts.add(g);
     }
-    // no single contact blocks every path (e.g. a start button and a holding contact in
-    // parallel): the open contacts where the live part of the circuit ends
-    if (cuts.every((g) => _whyOpen(l, g.$1, g.$2, g.$3, c.id) == null)) {
-      final seen = <String>{n.root(a1)};
-      final q = [n.root(a1)];
-      while (q.isNotEmpty) {
-        final r = q.removeLast();
-        for (final g in open) {
-          final ta = '${g.$1.id}.${g.$2}', tb = '${g.$1.id}.${g.$3}';
-          final other = n.root(ta) == r ? tb : (n.root(tb) == r ? ta : null);
-          if (other == null) continue;
-          if (_fed(n, other)) {
-            if (!cuts.contains(g)) cuts.add(g);
-          } else if (seen.add(n.root(other))) {
-            q.add(n.root(other));
-          }
-        }
-      }
-    }
     final why = <String>[], fix = <String>[];
     final terms = <String>{};
     var error = false;
@@ -490,6 +475,7 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired) {
         {...terms, a1},
         error: error,
         subject: c.id,
+        hint: true,
         fix: fix.join('\n')));
   }
   return out;

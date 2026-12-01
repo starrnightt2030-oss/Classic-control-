@@ -5,6 +5,10 @@ name: v2 code push setup (once)
 # the App Manager role. After this, v2-app.yml makes code-push releases and patches.
 on:
   workflow_dispatch:
+  # workflow_dispatch only works from the default branch: a push of this file runs it too
+  push:
+    branches: [v2-rebuild]
+    paths: ['.github/workflows/v2-shorebird-init.yml']
 
 permissions:
   contents: write

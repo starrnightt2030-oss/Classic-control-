@@ -47,6 +47,7 @@ jobs:
           flutter create --platforms=android --org com.eldawly --project-name classic_control .
           python3 tool/patch_platforms.py
           flutter pub get
+          python3 tool/patch_pubcache.py
           shorebird init --force
           cat shorebird.yaml
           grep -q '^auto_update' shorebird.yaml || echo 'auto_update: true' >> shorebird.yaml

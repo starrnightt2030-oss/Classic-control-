@@ -56,7 +56,7 @@ class _UpdateWatcherState extends State<UpdateWatcher> {
     if (s.phase == UpdatePhase.restartRequired && !_restartTold) {
       _restartTold = true;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text('اتنزّل تحديث البرنامج${i != null ? ' (${i.build})' : ''} في الخلفية (حجم صغير): اقفل التطبيق خالص وافتحه تاني عشان يشتغل.'),
+        content: Text('اتنزّل تحديث البرنامج${i != null ? ' (${i.build})' : ''} في الخلفية بحجم صغير: اقفل التطبيق خالص (من التطبيقات المفتوحة) وافتحه تاني عشان يشتغل.'),
         duration: const Duration(seconds: 8),
         action: SnackBarAction(label: 'تمام', onPressed: () {}),
       ));

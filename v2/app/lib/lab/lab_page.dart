@@ -129,15 +129,19 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   /// what is wrong in the wiring of the running panel, and the one the user is looking at
   List<WiringIssue> issues = const [];
   Nets? _issuesFor;
-  /// every problem seen since the panel started (some only show while a button is held):
-  /// kept until its part works, the user closes it, or the panel is stopped
-  final Map<String, WiringIssue> _seen = {};
-  int? _issueSel;
-  /// problems the user closed in the panel (by title); they come back if they are still
-  /// there the next time the panel is started
-  final Set<String> _dismissed = {};
+  /// every problem found since this design was opened, still open or fixed (✓); kept
+  /// across stopping and starting the panel so a fix shows up as fixed on the next run
+  final Map<String, _Tracked> _tracked = {};
+  /// hints already told (they are told again only after they have gone away)
+  final Set<String> _hintShown = {};
+  /// the problem whose terminals are ringed on the panel (by title)
+  String? _issueSel;
   /// the problem cards opened to their full explanation
   final Set<String> _expanded = {};
+  /// the notifications list under the bell is open
+  bool _bellOpen = false;
+  /// the bell rings (glows) until this time after a new problem
+  double _bellRingUntil = 0;
   /// contactors / relays pushed in by hand while running, by the finger holding each one
   final Map<int, String> _plungerBy = {};
   bool _plungerHinted = false;
@@ -335,6 +339,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     _demoWired = false;
     _snapshot();
     doc = buildExercise(e.circuit).doc;
+    _tracked.clear();
     tasksDone.clear();
     _changed();
     _fit();
@@ -450,11 +455,15 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     return false;
   }
 
-  void _toast(String m) {
+  void _toast(String m, {int seconds = 3}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 3)));
+      ..showSnackBar(SnackBar(
+        content: Text(m),
+        duration: Duration(seconds: seconds),
+        action: seconds > 3 ? SnackBarAction(label: 'تمام', onPressed: () {}) : null,
+      ));
   }
 
   // --------------------------------------------------------------- view helpers
@@ -1702,14 +1711,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         _plungerBy.clear();
         issues = const [];
         _issuesFor = null;
-        _seen.clear();
-        _issueSel = null;
       });
       return;
     }
     final l = doc.toLab();
-    _dismissed.clear();
-    _seen.clear();
     fault?.applyTo(l);
     AudioService.instance.sfx('mcb_on');
     l.setPower(true);
@@ -1865,21 +1870,53 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     }
     if (!force && identical(l.nets, _issuesFor)) return;
     _issuesFor = l.nets;
-    final before = issues.length;
-    final cur = wiringIssues(l);
-    final curTitles = {for (final i in cur) i.title};
-    for (final i in cur) {
-      _seen[i.title] = i;
+    final all = wiringIssues(l);
+    // hints (why a coil asked for does not pull in right now): said once while it lasts
+    final hints = all.where((i) => i.hint).toList();
+    _hintShown.retainWhere((t) => hints.any((h) => h.title == t));
+    for (final h in hints) {
+      if (_hintShown.add(h.title)) _toast('${h.title}: ${h.why}${h.fix.isEmpty ? '' : '\nالحل: ${h.fix}'}', seconds: 8);
     }
-    // a problem that has gone by itself stays until its part actually works
-    _seen.removeWhere((t, i) => !curTitles.contains(t) && (i.subject == null ? i.error == false : _works(l, i.subject!)));
-    issues = [...cur, ..._seen.values.where((i) => !curTitles.contains(i.title))];
-    if (_issueSel != null && _issueSel! >= issues.length) _issueSel = null;
-    if (issues.length != before) _issueSel = null;
-    // a fixed problem leaves the panel by itself
-    final now = {for (final i in issues) i.title};
-    _dismissed.retainWhere(now.contains);
-    _expanded.retainWhere(now.contains);
+    final cur = all.where((i) => !i.hint).toList();
+    final curTitles = {for (final i in cur) i.title};
+    var fresh = 0, fixedNow = 0;
+    for (final i in cur) {
+      final t = _tracked[i.title];
+      if (t == null) {
+        _tracked[i.title] = _Tracked(i, _tracked.length);
+        fresh++;
+      } else {
+        t.issue = i;
+        if (t.fixed) {
+          t.fixed = false;
+          fresh++;
+        }
+      }
+    }
+    // gone: fixed. A problem seen only while a button was held (it names a part) is fixed
+    // when that part actually works
+    for (final t in _tracked.values) {
+      if (t.fixed || curTitles.contains(t.issue.title)) continue;
+      final sub = t.issue.subject;
+      if (sub == null || _works(l, sub)) {
+        t.fixed = true;
+        fixedNow++;
+      }
+    }
+    issues = [for (final t in _tracked.values) if (!t.fixed) t.issue];
+    if (_issueSel != null && !issues.any((i) => i.title == _issueSel)) _issueSel = null;
+    if (fresh > 0) {
+      _bellRingUntil = _clock + 5;
+      HapticFeedback.lightImpact();
+    }
+    if (fixedNow > 0) {
+      if (issues.isEmpty) {
+        AudioService.instance.sfx('success_chime');
+        _toast('أحسنت! اتصلّحت كل المشكلات ✓');
+      } else {
+        AudioService.instance.sfx('relay_click');
+      }
+    }
   }
 
   /// does part [id] do its job now (a coil pulled in, a lamp lit, a motor turning)?
@@ -1898,73 +1935,98 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   Set<String> _alarmTerms() {
     if (!running || issues.isEmpty) return const {};
     final sel = _issueSel;
-    if (sel != null && sel < issues.length) return issues[sel].terms;
+    if (sel != null) return issues.firstWhere((i) => i.title == sel, orElse: () => issues.first).terms;
     return {for (final i in issues.where((i) => i.error)) ...i.terms};
   }
 
-  /// The problems panel under the top bar: it stays until the problem is fixed (or closed).
-  Widget _issuePanel() {
-    final shown = [for (var i = 0; i < issues.length; i++) if (!_dismissed.contains(issues[i].title)) i];
-    if (!running || shown.isEmpty) return const SizedBox.shrink();
-    final first = shown.take(2).toList();
-    final more = shown.length - first.length;
-    Widget card(int idx) {
-      final it = issues[idx];
+  /// The bell in the top bar: it glows red while problems are open, rings when a new one
+  /// is found, and turns into a green tick once every problem is fixed.
+  Widget _bell() {
+    final open = issues.length;
+    final fixed = _tracked.values.where((t) => t.fixed).length;
+    final ringing = _clock < _bellRingUntil;
+    final glow = open == 0 ? 0.0 : (ringing ? 0.55 + 0.45 * math.sin(_clock * 14) : 0.35 + 0.25 * math.sin(_clock * 3));
+    final col = open > 0 ? (issues.any((i) => i.error) ? CC.red : CC.amber) : (fixed > 0 ? CC.green : CC.muted);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 6),
+      child: GestureDetector(
+        onTap: () => setState(() {
+          _bellOpen = !_bellOpen;
+          _bellRingUntil = 0;
+        }),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            color: col.withValues(alpha: open > 0 ? 0.16 : 0.08),
+            border: Border.all(color: col.withValues(alpha: 0.7)),
+            boxShadow: [if (glow > 0) BoxShadow(color: col.withValues(alpha: glow * 0.8), blurRadius: 16 * glow + 4)],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Transform.rotate(
+              angle: ringing ? 0.35 * math.sin(_clock * 24) : 0,
+              child: Icon(open > 0 ? Icons.notifications_active_rounded : (fixed > 0 ? Icons.task_alt_rounded : Icons.notifications_none_rounded), size: 20, color: col),
+            ),
+            if (open > 0 || fixed > 0) ...[
+              const SizedBox(width: 4),
+              Text(open > 0 ? '$open' : '✓', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: col)),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// The notifications under the bell: open problems with their reason, fix and place,
+  /// and the fixed ones ticked green.
+  Widget _bellPanel() {
+    if (!_bellOpen) return const SizedBox.shrink();
+    final open = [for (final t in _tracked.values) if (!t.fixed) t]..sort((a, b) => (a.issue.error == b.issue.error) ? a.order - b.order : (a.issue.error ? -1 : 1));
+    final done = [for (final t in _tracked.values) if (t.fixed) t];
+    Widget card(WiringIssue it) {
       final col = it.error ? CC.red : CC.amber;
-      final open = _expanded.contains(it.title);
-      final sel = _issueSel == idx;
+      final ex = _expanded.contains(it.title);
+      final sel = _issueSel == it.title;
       return Container(
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
-          color: const Color(0xF20E1834),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: col.withValues(alpha: sel ? 1 : 0.7), width: sel ? 2 : 1.2),
-          boxShadow: [BoxShadow(color: col.withValues(alpha: 0.25), blurRadius: 14)],
+          color: const Color(0xFF111C3A),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: col.withValues(alpha: sel ? 1 : 0.6), width: sel ? 2 : 1),
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => setState(() => open ? _expanded.remove(it.title) : _expanded.add(it.title)),
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(() => ex ? _expanded.remove(it.title) : _expanded.add(it.title)),
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 4),
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 8, 4),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(it.error ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: col, size: 22),
-                ),
+                Icon(it.error ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: col, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(it.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                    Text(it.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
                     const SizedBox(height: 3),
-                    Text(it.why, maxLines: open ? 14 : 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.text)),
+                    Text(it.why, maxLines: ex ? 14 : 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.text)),
                     if (it.fix.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text('الحل: ${it.fix}', maxLines: open ? 14 : 2, overflow: TextOverflow.ellipsis,
+                      Text('الحل: ${it.fix}', maxLines: ex ? 14 : 2, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.green, fontWeight: FontWeight.w600)),
                     ],
                     Row(children: [
                       TextButton.icon(
-                        onPressed: () => setState(() => _issueSel = sel ? null : idx),
+                        onPressed: () => setState(() {
+                          _issueSel = sel ? null : it.title;
+                          if (!sel) _bellOpen = false;
+                        }),
                         icon: Icon(Icons.my_location_rounded, size: 16, color: sel ? col : CC.muted),
                         label: Text(sel ? 'إلغاء التعليم' : 'وريني مكانها', style: TextStyle(fontSize: 12, color: sel ? col : CC.muted)),
                         style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
                       ),
-                      if (!open && it.why.length + it.fix.length > 80)
-                        Text('المس للتفاصيل', style: TextStyle(fontSize: 11, color: CC.muted.withValues(alpha: 0.8))),
+                      if (!ex && it.why.length + it.fix.length > 80) Text('المس للتفاصيل', style: TextStyle(fontSize: 11, color: CC.muted.withValues(alpha: 0.8))),
                     ]),
                   ]),
-                ),
-                IconButton(
-                  tooltip: 'إخفاء',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {
-                    _dismissed.add(it.title);
-                    _seen.remove(it.title);
-                    if (sel) _issueSel = null;
-                  }),
-                  icon: const Icon(Icons.close_rounded, size: 18, color: CC.muted),
                 ),
               ]),
             ),
@@ -1973,81 +2035,75 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       );
     }
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.45),
-      child: SingleChildScrollView(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final i in first) card(i),
-          if (more > 0)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ActionChip(
-                onPressed: _issuesSheet,
-                avatar: const Icon(Icons.list_alt_rounded, size: 18),
-                label: Text('و$more ${more == 1 ? 'مشكلة تانية' : 'مشكلات تانية'} · عرض الكل'),
-              ),
-            ),
-        ]),
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+      decoration: BoxDecoration(
+        color: const Color(0xF50B1430),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24)],
       ),
-    );
-  }
-
-  void _issuesSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
-        final list = issues;
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 20), shrinkWrap: true, children: [
-              Text(list.isEmpty ? 'مفيش مشكلات ظاهرة في التوصيل' : 'مشكلات في التوصيل (${list.length})',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              const Text('الدائرة شغالة على وضعها. المس أي مشكلة عشان أطرافها تتعلّم بالأحمر على اللوحة، وصلّحها من غير ما تفك الباقي.',
-                  style: TextStyle(color: CC.muted, fontSize: 12.5, height: 1.5)),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: doc.toJsonString()));
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                    _toast('اتنسخ التصميم كنص: الصقه في رسالة للدعم عشان نراجع التوصيل بالظبط.');
-                  },
-                  icon: const Icon(Icons.copy_all_rounded, size: 18),
-                  label: const Text('نسخ التصميم للمراجعة'),
-                ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 4, 4),
+          child: Row(children: [
+            const Icon(Icons.notifications_rounded, size: 20, color: CC.text),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                  open.isEmpty
+                      ? (done.isEmpty ? 'مفيش مشكلات في التوصيل' : 'كل المشكلات اتصلّحت ✓')
+                      : '${open.length} ${open.length == 1 ? 'مشكلة مفتوحة' : 'مشكلات مفتوحة'}${done.isEmpty ? '' : ' · ${done.length} اتصلّحت'}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+            ),
+            IconButton(onPressed: () => setState(() => _bellOpen = false), icon: const Icon(Icons.close_rounded, size: 20, color: CC.muted), visualDensity: VisualDensity.compact),
+          ]),
+        ),
+        Flexible(
+          child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 4), shrinkWrap: true, children: [
+            if (open.isEmpty && done.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('لما يكون فيه غلط في التوصيل هيظهر هنا بسببه وحلّه، والجرس هينوّر.', style: TextStyle(color: CC.muted, fontSize: 12.5)),
               ),
-              const SizedBox(height: 4),
-              for (var i = 0; i < list.length; i++)
-                Card(
-                  color: _issueSel == i ? CC.red.withValues(alpha: 0.18) : null,
-                  child: ListTile(
-                    leading: Icon(list[i].error ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: list[i].error ? CC.red : CC.amber),
-                    title: Text(list[i].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(list[i].why, style: const TextStyle(fontSize: 12.5, height: 1.5)),
-                        if (list[i].fix.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text('الحل: ${list[i].fix}', style: const TextStyle(fontSize: 12.5, height: 1.5, color: CC.green, fontWeight: FontWeight.w600)),
-                          ),
-                      ]),
-                    ),
-                    onTap: () {
-                      setState(() => _issueSel = _issueSel == i ? null : i);
-                      set(() {});
-                      Navigator.of(ctx).pop();
-                    },
+            for (final t in open) card(t.issue),
+            for (final t in done)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(color: CC.green.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12), border: Border.all(color: CC.green.withValues(alpha: 0.4))),
+                child: Row(children: [
+                  const Icon(Icons.check_circle_rounded, color: CC.green, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(t.issue.title,
+                        style: const TextStyle(fontSize: 13, color: CC.muted, decoration: TextDecoration.lineThrough, decorationColor: CC.muted)),
                   ),
-                ),
-            ]),
-          ),
-        );
-      }),
+                  const Text('اتصلّحت', style: TextStyle(fontSize: 12, color: CC.green, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: Wrap(spacing: 4, children: [
+            if (done.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => setState(() => _tracked.removeWhere((_, t) => t.fixed)),
+                icon: const Icon(Icons.cleaning_services_rounded, size: 16),
+                label: const Text('شيل اللي اتصلّح', style: TextStyle(fontSize: 12)),
+              ),
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: doc.toJsonString()));
+                _toast('اتنسخ التصميم كنص: الصقه في رسالة عشان نراجع التوصيل بالظبط.');
+              },
+              icon: const Icon(Icons.copy_all_rounded, size: 16),
+              label: const Text('نسخ التصميم للمراجعة', style: TextStyle(fontSize: 12)),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 
@@ -2095,6 +2151,15 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
           }
         case 'chatter':
           a.sfx('relay_click');
+          // a coil that keeps dropping out arcs on its contacts, like the real thing
+          final cp = e.id == null ? null : doc.byId(e.id!);
+          if (cp != null) {
+            final r = cp.rect;
+            fx.add(LabFx('spark', Offset(r.left + r.width * 0.35, r.top + r.height * 0.15), _clock, e.id.hashCode + 7));
+            fx.add(LabFx('spark', Offset(r.left + r.width * 0.65, r.top + r.height * 0.85), _clock, e.id.hashCode + 11));
+            HapticFeedback.heavyImpact();
+            if (!_ticker.isActive) _ticker.start();
+          }
           // the reason stays in the problems panel until the wiring is fixed
           _refreshIssues(force: true);
       }
@@ -2556,6 +2621,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                   if (running) _power();
                   _snapshot();
                   doc = LabDoc.fromJsonString(j);
+                  _tracked.clear();
                   fault = null;
                   _changed();
                   _fit();
@@ -2570,6 +2636,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 if (!_editable()) return;
                 _snapshot();
                 doc = dolTemplate();
+                _tracked.clear();
                 fault = null;
                 _changed();
                 _fit();
@@ -2583,6 +2650,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 if (!_editable()) return;
                 _snapshot();
                 doc = emptyPanel();
+                _tracked.clear();
                 fault = null;
                 _changed();
                 _fit();
@@ -3223,17 +3291,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                 ),
-                if (running)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 6),
-                    child: ActionChip(
-                      onPressed: _issuesSheet,
-                      avatar: Icon(issues.any((i) => i.error) ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
-                          size: 18, color: issues.any((i) => i.error) ? CC.red : CC.green),
-                      label: Text(issues.isEmpty ? 'التوصيل سليم' : 'مشكلات ${issues.length}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
+                if (running || _tracked.isNotEmpty) _bell(),
                 if (fault != null)
                   TextButton.icon(
                     onPressed: _faultPanel,
@@ -3256,8 +3314,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
           ),
         ]),
       ),
-      // problems: they stay on screen until fixed (or closed)
-      Positioned(top: top + 70, left: 12, right: 12, child: _issuePanel()),
+      // notifications under the bell: open only when the user asks
+      Positioned(top: top + 70, left: 12, right: 12, child: _bellPanel()),
       // library drawer
       AnimatedPositioned(
         duration: const Duration(milliseconds: 280),
@@ -3585,4 +3643,12 @@ class _BendHandles extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BendHandles old) => true;
+}
+
+/// a wiring problem the lab has found, and whether it has been fixed since
+class _Tracked {
+  WiringIssue issue;
+  final int order;
+  bool fixed = false;
+  _Tracked(this.issue, this.order);
 }

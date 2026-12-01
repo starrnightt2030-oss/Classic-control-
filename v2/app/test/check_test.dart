@@ -124,18 +124,16 @@ void main() {
     expect(il.first.fix, contains('21-22'));
   });
 
-  test('a coil wired after another contactor\'s holding contact is called out with the fix', () {
+  test('a start button left hanging is pointed at', () {
     final l = circuitById('c_rev')!.build();
-    // K2 fed from K1's holding contact instead of its own start/hold
     l.wires.removeWhere((w) => {'S2.14 K2.14', 'K2.14 K1.21'}.contains('${w.a} ${w.b}'));
     l.wires.add(Wire('K1.14', 'K1.21'));
     l.setPower(true);
     l.run(0.5);
-    l.actuate('S2', 'press', true);
     final issues = wiringIssues(l);
-    final k2 = issues.where((i) => i.subject == 'K2').toList();
-    expect(k2, isNotEmpty, reason: issues.map((i) => i.title).join(' | '));
-    expect(k2.first.why, contains('K1 13-14'));
-    expect(k2.first.fix, contains('13-14'));
+    final s2 = issues.where((i) => i.terms.contains('S2.14')).toList();
+    expect(s2, isNotEmpty, reason: issues.map((i) => i.title).join(' | '));
+    expect(s2.first.fix, isNotEmpty);
   });
+
 }

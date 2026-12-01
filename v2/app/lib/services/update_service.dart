@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shorebird_code_push/shorebird_code_push.dart' as sb;
 
 import '../app_info.dart';
 import 'packs.dart';
@@ -30,6 +31,13 @@ class UpdateInfo {
   /// asset key → (sha256, size, path in the repository)
   final Map<String, (String, int, String)> files;
 
+  /// the Shorebird release (APK build) this build's program reaches phones on as a small
+  /// code patch; 0 when this build is not a patch
+  final int codePatchOf;
+
+  /// the release that holds the APK (a code-patch build has none of its own)
+  final String androidTag;
+
   const UpdateInfo({
     required this.build,
     required this.version,
@@ -44,6 +52,8 @@ class UpdateInfo {
     this.patchFrom = 0,
     this.patchFromCode = '',
     this.files = const {},
+    this.codePatchOf = 0,
+    this.androidTag = '',
   });
 
   factory UpdateInfo.fromJson(Map<String, dynamic> j, {required String tag}) {
@@ -72,10 +82,12 @@ class UpdateInfo {
       patchFrom: (patch?['from'] as num?)?.toInt() ?? 0,
       patchFromCode: patch?['fromCode'] as String? ?? '',
       files: files,
+      codePatchOf: ((j['shorebird'] as Map<String, dynamic>?)?['patchOf'] as num?)?.toInt() ?? 0,
+      androidTag: (j['android'] as Map<String, dynamic>?)?['tag'] as String? ?? '',
     );
   }
 
-  Uri asset(String name) => Uri.parse('https://github.com/$repo/releases/download/$tag/$name');
+  Uri asset(String name) => Uri.parse('https://github.com/$repo/releases/download/${name.endsWith('.apk') && androidTag.isNotEmpty ? androidTag : tag}/$name');
   Uri raw(String src) => Uri.parse('https://raw.githubusercontent.com/$repo/$sha/$src');
 
   /// whether a PC or phone running [myCode] needs this build's program at all: builds
@@ -105,7 +117,7 @@ class ReleaseFile {
   factory ReleaseFile.fromJson(Map<String, dynamic> j) => ReleaseFile(j['name'] as String, (j['size'] as num?)?.toInt() ?? 0, j['sha'] as String? ?? '');
 }
 
-enum UpdatePhase { idle, checking, upToDate, available, syncing, downloading, installing, failed }
+enum UpdatePhase { idle, checking, upToDate, available, syncing, downloading, installing, failed, restartRequired }
 
 class UpdateStatus {
   final UpdatePhase phase;
@@ -216,6 +228,12 @@ class UpdateService {
         return info;
       }
       await _syncContent(info);
+      // the program itself as a small code patch (Shorebird), no APK: downloaded now, in
+      // use from the next time the app opens
+      if (await _codePatch(info)) {
+        status.value = UpdateStatus(UpdatePhase.restartRequired, info: info);
+        return null;
+      }
       status.value = UpdateStatus(UpdatePhase.upToDate, info: info);
       return null;
     } catch (e) {
@@ -229,10 +247,32 @@ class UpdateService {
     }
   }
 
-  /// this device must install [i]'s program (a newer build with different code)
+  /// this device must install [i]'s program (a newer build with different code). An APK
+  /// that is the Shorebird release [i] was patched from gets the program as a code patch.
   bool needsProgram(UpdateInfo i) {
     final mine = AppInfo.buildNumber;
+    if (Platform.isAndroid && AppInfo.apkBase > 0 && i.codePatchOf == AppInfo.apkBase) return false;
     return mine > 0 && i.build > mine && i.newProgramFor(PackStore.instance.code) && _fileFor(i) != null;
+  }
+
+  final _sb = sb.ShorebirdUpdater();
+
+  /// a code patch for this APK is waiting: download it. True once one is ready for the
+  /// next start (also when it was downloaded earlier, by Shorebird itself at launch)
+  Future<bool> _codePatch(UpdateInfo i) async {
+    if (!Platform.isAndroid || AppInfo.apkBase == 0 || i.codePatchOf != AppInfo.apkBase || i.build <= AppInfo.buildNumber) return false;
+    try {
+      if (!_sb.isAvailable) return false;
+      var st = await _sb.checkForUpdate();
+      if (st == sb.UpdateStatus.outdated) {
+        status.value = UpdateStatus(UpdatePhase.downloading, info: i);
+        await _sb.update();
+        st = await _sb.checkForUpdate();
+      }
+      return st == sb.UpdateStatus.restartRequired;
+    } catch (_) {
+      return false;
+    }
   }
 
   ReleaseFile? _fileFor(UpdateInfo i) => Platform.isAndroid ? i.android : (Platform.isWindows ? i.windowsFor(AppInfo.buildNumber, PackStore.instance.code) : null);

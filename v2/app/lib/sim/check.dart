@@ -12,7 +12,10 @@ class WiringIssue {
   final String? subject;
   /// how to put it right, step by step (empty: nothing beyond the reason)
   final String fix;
-  const WiringIssue(this.title, this.why, this.terms, {this.error = true, this.subject, this.fix = ''});
+  /// not a wiring fault but why something does not happen right now (a coil asked for
+  /// while an interlock, a timer or a stop holds it off): told once, not listed
+  final bool hint;
+  const WiringIssue(this.title, this.why, this.terms, {this.error = true, this.subject, this.fix = '', this.hint = false});
 }
 
 String _phName(String? k) => switch (k) {
@@ -97,6 +100,20 @@ List<WiringIssue> wiringIssues(Lab l) {
               'أقطاب القدرة التلاتة ${row.join('، ')} لازم يتوصلوا كلهم، وإلا المحرك هيشتغل على فاز ناقص (يطنّ ويسخن).', {for (final t in miss) '$id.$t'},
               fix: row[0] == '1' ? 'وصّل ${miss.join(' و')} بخرج القاطع (كل قطب بفاز مختلف).' : 'وصّل ${miss.join(' و')} بالأوفرلود أو بالمحرك زي باقي الأقطاب.'));
         }
+      }
+    }
+    // ---- a button with one side wired and the other left free does nothing
+    if (c.type == 'pb_no' || c.type == 'pb_nc' || c.type == 'estop') {
+      final ts = c.type == 'pb_no' ? const ['13', '14'] : const ['11', '12'];
+      final w = [for (final t in ts) wired('$id.$t')];
+      if (w[0] != w[1]) {
+        final free = w[0] ? ts[1] : ts[0];
+        final name = c.type == 'pb_no' ? 'ضاغط التشغيل' : (c.type == 'estop' ? 'مفتاح الطوارئ' : 'ضاغط الإيقاف');
+        out.add(WiringIssue('$name $id: الطرف $free مش متوصل',
+            'طرف واحد بس من $name عليه سلك، فلما تضغطه مش هيوصّل لأي حاجة.', {'$id.$free'},
+            fix: c.type == 'pb_no'
+                ? 'وصّل الطرف $free بطرف A1 بتاع ملف الكونتاكتور اللي بيشغّله (عن طريق التعشيق لو فيه)، وتلامس التثبيت 13-14 بتاعه على التوازي مع الضاغط.'
+                : 'وصّل الطرف $free بالضاغط اللي بعده في دايرة التحكم.'));
       }
     }
     // ---- overload: its NC must be in the control circuit
@@ -410,14 +427,15 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired) {
           'ملف ${c.id} واخد كهربا بس القفل الميكانيكي مانعه${o.isEmpty ? '' : ' لأن $o شغال أو اتشد معاه في نفس اللحظة'}.',
           {a1, a2},
           subject: c.id,
+          hint: true,
           fix: o.isEmpty ? '' : 'لو ضغطت تشغيل واحد بس والاتنين خدوا كهربا، يبقى ملف $o و${c.id} متوصلين على نفس الضاغط أو نفس التلامس: افصل مسار كل ملف عن التاني، وحط تعشيق كهربي (NC كل واحد في مسار التاني).'));
       continue;
     }
     final ret = n.pot(a2);
     if (ret == null || !_returnKeys.contains(ret.key) || _fed(n, a1)) continue;
-    // with every contact that could close closed, does A1 get a phase at all?
-    final all = [for (final g in open) key(g)];
-    if (!_fed(l.buildNets(extra: all), a1)) {
+    // is there any way at all from a phase to A1? Every terminal of every switching part
+    // taken as joined (whatever its state, sensors and machines included), coils apart
+    if (!_fed(l.buildNets(extra: _lenient(l)), a1)) {
       out.add(WiringIssue('ملف ${c.id}: مفيش طريق للفاز',
           'حتى لو كل الضواغط والتلامسات اتقفلت، مفيش أي مسار يوصّل الفاز لطرف A1 بتاع ${c.id}.',
           {a1},
@@ -425,30 +443,15 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired) {
           fix: 'فيه سلك ناقص في مسار الملف: من قاطع التحكم ← الأوفرلود 95-96 ← ضاغط الإيقاف ← ضاغط التشغيل (ومعاه التثبيت) ← التعشيق ← A1. تتبّعه ووصّل اللي ناقص.'));
       continue;
     }
+    // only a coil somebody is asking for: one of its start buttons is held down (a coil
+    // waiting for its start, a timer, a sensor or the other contactor is just the circuit
+    // at rest, not a problem)
+    if (!_asked(l, c, open)) continue;
     // the contacts every path goes through: open them alone (all the others closed) and A1 dies
     final cuts = <(Comp, String, String)>[];
     for (final g in open) {
       final rest = [for (final h in open) if (!identical(h, g)) key(h)];
       if (!_fed(l.buildNets(extra: rest), a1)) cuts.add(g);
-    }
-    // no single contact blocks every path (e.g. a start button and a holding contact in
-    // parallel): the open contacts where the live part of the circuit ends
-    if (cuts.every((g) => _whyOpen(l, g.$1, g.$2, g.$3, c.id) == null)) {
-      final seen = <String>{n.root(a1)};
-      final q = [n.root(a1)];
-      while (q.isNotEmpty) {
-        final r = q.removeLast();
-        for (final g in open) {
-          final ta = '${g.$1.id}.${g.$2}', tb = '${g.$1.id}.${g.$3}';
-          final other = n.root(ta) == r ? tb : (n.root(tb) == r ? ta : null);
-          if (other == null) continue;
-          if (_fed(n, other)) {
-            if (!cuts.contains(g)) cuts.add(g);
-          } else if (seen.add(n.root(other))) {
-            q.add(n.root(other));
-          }
-        }
-      }
     }
     final why = <String>[], fix = <String>[];
     final terms = <String>{};
@@ -472,7 +475,43 @@ List<WiringIssue> _deadCoils(Lab l, Nets n, bool Function(String) wired) {
         {...terms, a1},
         error: error,
         subject: c.id,
+        hint: true,
         fix: fix.join('\n')));
   }
   return out;
+}
+
+/// every terminal of each switching part joined to its first one (coil ends apart): the
+/// widest the wiring could ever conduct
+List<(String, String)> _lenient(Lab l) {
+  final out = <(String, String)>[];
+  for (final c in l.comps) {
+    if (c.t.links == null || c.type == 'motor' || c.type == 'motor1') continue;
+    final coil = c.t.coil ?? const <String>[];
+    final ts = [for (final t in c.t.terms(c)) if (!coil.contains(t.id) && t.side != 'x') t.id];
+    for (var i = 1; i < ts.length; i++) {
+      out.add(('${c.id}.${ts[0]}', '${c.id}.${ts[i]}'));
+    }
+  }
+  return out;
+}
+
+/// is a start button that feeds [c] held down right now? (a held button that every path
+/// to the coil needs, with the coil's own holding contacts left open)
+bool _asked(Lab l, Comp c, List<(Comp, String, String)> open) {
+  final held = l.comps.where((b) => b.type == 'pb_no' && b.s.pr).toList();
+  if (held.isEmpty) return false;
+  final own = {c.id, ...l.comps.where((a) => a.attach == c.id).map((a) => a.id)};
+  final closable = [
+    for (final g in open)
+      if (!own.contains(g.$1.id)) ('${g.$1.id}.${g.$2}', '${g.$1.id}.${g.$3}')
+  ];
+  for (final b in held) {
+    final st = b.s.pr;
+    b.s.pr = false;
+    final n = l.buildNets(extra: closable);
+    b.s.pr = st;
+    if (!_fed(n, '${c.id}.A1')) return true;
+  }
+  return false;
 }

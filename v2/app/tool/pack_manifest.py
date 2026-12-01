@@ -104,6 +104,16 @@ def release(a) -> None:
         "windows": win,
         "files": files,
     }
+    # code push: a patch build has no APK of its own; phones on the base APK get the
+    # program as a small Shorebird patch, new phones install the base APK
+    sbp = pathlib.Path(a.shorebird) if a.shorebird else None
+    if sbp and sbp.exists():
+        sb = json.loads(sbp.read_text(encoding="utf-8") or "{}")
+        if sb:
+            android = sb.pop("android", None)
+            if out["android"] is None and android:
+                out["android"] = android
+            out["shorebird"] = sb
     pathlib.Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print("update.json:", a.build, "·", len(files), "content files")
 
@@ -117,5 +127,6 @@ if __name__ == "__main__":
     ap.add_argument("--version", default="")
     ap.add_argument("--dist", default="dist")
     ap.add_argument("--out", default="dist/update.json")
+    ap.add_argument("--shorebird", default="")
     a = ap.parse_args()
     app_manifest() if a.mode == "app" else release(a)

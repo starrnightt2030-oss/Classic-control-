@@ -51,12 +51,46 @@ jobs:
           python3 tool/ci_report.py analyze.txt
       - name: Fixed test signing key (updates install over older builds)
         run: mkdir -p ~/.android && cp tool/signing/debug.keystore ~/.android/debug.keystore
+      - name: Build stamp (the build number inside the Dart program)
+        run: python3 tool/shorebird_plan.py stamp ${{ github.run_number }}
       - name: Unit tests (simulation engine + catalog)
         shell: bash
         run: |
           set -o pipefail
           flutter test 2>&1 | tee test.txt || { python3 tool/ci_report.py test.txt --tail; exit 1; }
+      # code push: when only Dart changed since the last Shorebird release, phones get a
+      # small patch instead of a new APK (tool/shorebird_plan.py). Off until the
+      # SHOREBIRD_TOKEN secret and shorebird.yaml exist; any failure falls back to a plain APK
+      - name: Code push plan
+        id: sb
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: python3 tool/shorebird_plan.py plan --repo ${{ github.repository }} --build ${{ github.run_number }} --flutter 3.50.1 --out shorebird.json
+      - uses: shorebirdtech/setup-shorebird@v1
+        if: steps.sb.outputs.mode != 'off'
+        continue-on-error: true
+        id: sbsetup
+        with:
+          cache: true
+      - name: Shorebird release (new base APK)
+        id: sbrel
+        if: steps.sb.outputs.mode == 'release' && steps.sbsetup.outcome == 'success'
+        continue-on-error: true
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: shorebird release android --artifact apk --flutter-version=3.50.1 --no-confirm -- --build-number ${{ github.run_number }} --dart-define=APK_BASE=${{ steps.sb.outputs.base }} --dart-define=LICENSE_PUBKEY=${{ secrets.LICENSE_PUBKEY }} --dart-define=LICENSE_WHATSAPP=${{ vars.LICENSE_WHATSAPP }}
+      - name: Shorebird patch (code only, no APK)
+        id: sbpatch
+        if: steps.sb.outputs.mode == 'patch' && steps.sbsetup.outcome == 'success'
+        continue-on-error: true
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: shorebird patch android --release-version=${{ steps.sb.outputs.release }} --allow-asset-diffs --no-confirm -- --build-number ${{ steps.sb.outputs.base }} --dart-define=APK_BASE=${{ steps.sb.outputs.base }} --dart-define=LICENSE_PUBKEY=${{ secrets.LICENSE_PUBKEY }} --dart-define=LICENSE_WHATSAPP=${{ vars.LICENSE_WHATSAPP }}
+      - name: Code push failed, plain APK instead
+        if: steps.sb.outputs.mode != 'off' && (steps.sbsetup.outcome != 'success' || steps.sbrel.outcome == 'failure' || steps.sbpatch.outcome == 'failure')
+        run: python3 tool/shorebird_plan.py off --out shorebird.json
       - name: Build APK
+        if: steps.sb.outputs.mode == 'off' || steps.sbsetup.outcome != 'success' || steps.sbrel.outcome == 'failure' || steps.sbpatch.outcome == 'failure'
         shell: bash
         run: |
           set -o pipefail
@@ -67,10 +101,16 @@ jobs:
             sleep $((i * 45))
           done
           python3 tool/ci_report.py build.txt --tail; exit 1
+      - name: Collect (a code patch has no APK)
+        run: |
+          mkdir -p out
+          cp shorebird.json out/
+          if [ "${{ steps.sbpatch.outcome }}" != "success" ]; then cp build/app/outputs/flutter-apk/app-release.apk out/; fi
+          ls -la out
       - uses: actions/upload-artifact@v5
         with:
           name: classic-control-android
-          path: v2/app/build/app/outputs/flutter-apk/app-release.apk
+          path: v2/app/out/
           retention-days: 30
 
   windows:
@@ -94,6 +134,8 @@ jobs:
       - name: Patch platform folder
         run: python tool/patch_platforms.py
       - run: flutter pub get
+      - name: Build stamp
+        run: python tool/shorebird_plan.py stamp ${{ github.run_number }}
       - name: Build Windows
         shell: bash
         run: |
@@ -139,7 +181,8 @@ jobs:
           path: dist
       - name: Rename
         run: |
-          mv dist/classic-control-android/app-release.apk dist/ClassicControl-Android.apk
+          if [ -f dist/classic-control-android/app-release.apk ]; then mv dist/classic-control-android/app-release.apk dist/ClassicControl-Android.apk; fi
+          mv dist/classic-control-android/shorebird.json dist/shorebird.json 2>/dev/null || echo '{}' > dist/shorebird.json
           mv dist/classic-control-windows/* dist/
       - name: update.json (what the app checks for new builds)
         env:
@@ -147,7 +190,7 @@ jobs:
         run: >
           python3 v2/app/tool/pack_manifest.py release --build ${{ github.run_number }} --sha ${{ github.sha }}
           --repo ${{ github.repository }} --version "$(sed -n 's/^version: \([0-9.]*\).*/\1/p' v2/app/pubspec.yaml)"
-          --dist dist --out dist/update.json
+          --dist dist --out dist/update.json --shorebird dist/shorebird.json
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v2-app-build-${{ github.run_number }}

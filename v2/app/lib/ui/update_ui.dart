@@ -22,7 +22,7 @@ class UpdateWatcher extends StatefulWidget {
 
 class _UpdateWatcherState extends State<UpdateWatcher> {
   final _svc = UpdateService.instance;
-  bool _open = false, _syncOpen = false;
+  bool _open = false, _syncOpen = false, _restartTold = false;
 
   @override
   void initState() {
@@ -51,6 +51,15 @@ class _UpdateWatcherState extends State<UpdateWatcher> {
       _syncOpen = true;
       await showContentSyncDialog(context);
       _syncOpen = false;
+      return;
+    }
+    if (s.phase == UpdatePhase.restartRequired && !_restartTold) {
+      _restartTold = true;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('اتنزّل تحديث البرنامج${i != null ? ' (${i.build})' : ''} في الخلفية (حجم صغير): اقفل التطبيق خالص وافتحه تاني عشان يشتغل.'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(label: 'تمام', onPressed: () {}),
+      ));
       return;
     }
     if (s.phase != UpdatePhase.available || i == null || _open) return;
@@ -194,6 +203,7 @@ class UpdateTile extends StatelessWidget {
           UpdatePhase.downloading => 'بينزل… ${(s.progress * 100).round()}%',
           UpdatePhase.installing => 'بيجهّز التثبيت…',
           UpdatePhase.failed => s.message ?? 'ما قدرش يوصل للتحديثات.',
+          UpdatePhase.restartRequired => 'التحديث اتنزّل (${i?.build}): اقفل التطبيق وافتحه تاني.',
           UpdatePhase.idle => svc.supported ? 'التطبيق بيدوّر لوحده كل ما تفتحه، وكل ساعة وهو مفتوح.' : 'التحديث التلقائي على أندرويد وويندوز بس.',
         };
         return ListTile(

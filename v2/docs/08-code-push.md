@@ -19,5 +19,5 @@
 1. في console.shorebird.dev ادخل على المنظمة ← Settings (أو Members) ← **Service accounts** ← Create service account. سمّيه GitHub Actions، واختار له دور **App Manager** (عشان يقدر يعمل التطبيق).
 2. تحت API keys اضغط Create key، وانسخ المفتاح.
 3. في GitHub: الريبو ← Settings ← Secrets and variables ← Actions ← New repository secret، باسم `SHOREBIRD_TOKEN` والقيمة المفتاح. **المفتاح ما يتكتبش في الشات ولا في الريبو.**
-4. شغّل workflow «v2 code push setup (once)». هيعمل التطبيق في Shorebird ويحفظ `v2/app/shorebird.yaml` (فيه الـ app_id، ومش سري).
+4. شغّل workflow «v2 code push setup (once)» (اتعمل في 2026-12-01، والـ app_id في `v2/app/shorebird.yaml`).
 5. أول بناء بعد كده هيبقى **release** (APK جديد لازم يتثبّت مرة واحدة)، وبعده أي تعديل في الكود بيوصل كباتش صغير.

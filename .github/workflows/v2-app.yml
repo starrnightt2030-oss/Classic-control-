@@ -58,7 +58,7 @@ jobs:
         run: |
           set -o pipefail
           flutter test 2>&1 | tee test.txt || { python3 tool/ci_report.py test.txt --tail; exit 1; }
-      # code push: when only Dart changed since the last Shorebird release, phones get a
+      # code push (Shorebird, set up 2026-12-01): when only Dart changed since the last release, phones get a
       # small patch instead of a new APK (tool/shorebird_plan.py). Off until the
       # SHOREBIRD_TOKEN secret and shorebird.yaml exist; any failure falls back to a plain APK
       - name: Code push plan

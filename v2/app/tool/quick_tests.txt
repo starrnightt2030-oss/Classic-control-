@@ -1,2 +1,3 @@
 test/check_test.dart
 test/check_all_test.dart
+test/update_test.dart

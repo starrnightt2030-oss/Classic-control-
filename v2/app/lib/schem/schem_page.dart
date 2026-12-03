@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../lab/from_schem.dart';
 import '../lab/lab_page.dart';
 import '../lab/projects.dart';
 import '../services/audio_service.dart';
@@ -1767,9 +1768,38 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
   }
 
   /// the same circuit on the real panel: devices mounted and wired, ready to run
-  void _openInLab() {
+  void _openInLab() async {
     if (running) _simulate();
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabPage(exercise: widget.readyId, wired: true)));
+    final id = widget.readyId;
+    if (id != null && circuitById(id) != null) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabPage(exercise: id, wired: true)));
+      return;
+    }
+    // the student's own schematic: give every contact real terminals and mount it
+    final res = schemToPanel(doc);
+    final c = res.circuit;
+    if (c == null || doc.syms.isEmpty) {
+      _toast(res.warnings.isEmpty ? 'ارسم الدائرة أولًا ثم افتحها في معمل اللوحة.' : res.warnings.first);
+      return;
+    }
+    if (res.warnings.isNotEmpty) {
+      final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+                title: const Text('ملاحظات قبل التركيب'),
+                content: SingleChildScrollView(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  for (final w in res.warnings)
+                    Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $w', style: const TextStyle(height: 1.5))),
+                ])),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('افتح في معمل اللوحة')),
+                ],
+              ));
+      if (go != true || !mounted) return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabPage(custom: c, customSheet: doc, wired: true)));
   }
 
   Future<void> _exportPdf() async {
@@ -2027,8 +2057,7 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
                 if (!diagnosing && (selS != null)) _tool(Icons.flip_rounded, 'قلب (F)', () => _turn(mirror: true)),
                 if (!diagnosing) _penTool(),
                 if (!diagnosing && (selS != null || selWire != null)) _tool(Icons.delete_outline_rounded, 'حذف', _delete, danger: true),
-                if (widget.readyId != null && circuitById(widget.readyId!) != null)
-                  _tool(Icons.view_in_ar_rounded, 'افتحها في معمل اللوحة', _openInLab),
+                if (doc.syms.isNotEmpty) _tool(Icons.view_in_ar_rounded, 'افتحها في معمل اللوحة', _openInLab),
                 _tool(Icons.picture_as_pdf_outlined, 'PDF', _exportPdf),
                 _tool(Icons.more_horiz_rounded, 'المزيد', _more),
               ]),

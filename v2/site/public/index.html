@@ -237,12 +237,26 @@ function renderTab(){var c=T[tab];$('cur-img').src=c.img;$('cur-img').alt=c.titl
 function renderTerm(){var x=TERMS[term];$('price').textContent=x.price;$('per').textContent=x.per;var g=$('terms');g.innerHTML='';
  TERMS.forEach(function(t,k){var b=el('button','flex:1;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:7px 4px;border-radius:8px;'+(k===term?'background:#FF9F1C;color:#1C0E00;border:1px solid #FF9F1C':'background:transparent;color:#E6EEF9;border:1px solid rgba(255,159,28,.4)'),t.label);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',k===term);b.onclick=function(){term=k;renderTerm()};g.appendChild(b)})}
 $('prev').onclick=function(){tab=(tab+T.length-1)%T.length;renderTab()};$('next').onclick=function(){tab=(tab+1)%T.length;renderTab()};
-var dev=$('dev');dev.oninput=function(){dev.value=dev.value.toUpperCase();$('err').hidden=true;$('ok').hidden=true};
-$('req').onclick=function(){var v=dev.value.trim(),ok=/^[A-Z2-7]{5}-[A-Z2-7]{5}$/.test(v);$('err').hidden=ok;$('ok').hidden=!ok;$('dev-echo').textContent=v};
+var dev=$('dev'),req=$('req'),okb=$('ok'),err=$('err'),RE=/^[2-9A-HJ-NP-Z]{5}-?[2-9A-HJ-NP-Z]{5}$/;
+function fmt(v){v=v.toUpperCase().replace(/[^0-9A-Z]/g,'');return v.length>5?v.slice(0,5)+'-'+v.slice(5,10):v}
+function say(box,msg){box.textContent=msg;box.hidden=false}
+try{var q=new URLSearchParams(location.search).get('device');if(q){dev.value=fmt(q);setTimeout(function(){document.getElementById('trial').scrollIntoView()},300)}}catch(e){}
+dev.oninput=function(){var p=dev.selectionStart===dev.value.length;dev.value=fmt(dev.value);err.hidden=true;okb.hidden=true};
+req.onclick=function(){var v=fmt(dev.value.trim());err.hidden=true;okb.hidden=true;
+ if(!RE.test(v)){say(err,'اكتب الرقم كما يظهر في التطبيق: 10 حروف وأرقام بينها شرطة، مثل 7KQ4M-X2P9D.');return}
+ req.disabled=true;var lbl=req.textContent;req.textContent='جارٍ إنشاء الكود…';
+ fetch('/api/trial',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({device:v})}).then(function(r){return r.json()}).then(function(j){
+  if(!j.ok){say(err,j.message||'تعذّر إنشاء الكود. حاول مرة أخرى.');return}
+  var d=new Date(j.expiry);okb.innerHTML='';okb.hidden=false;
+  okb.appendChild(el('div','font-weight:700;color:#fff;margin-bottom:6px',j.again?'هذا كود التجربة الذي صدر لجهازك من قبل:':'كود التجربة لجهاز '+j.device+':'));
+  var c=el('div','direction:ltr;font-family:monospace;font-size:12.5px;word-break:break-all;background:#020814;border:1px solid rgba(63,224,142,.35);border-radius:8px;padding:10px;color:#CFF5E2;user-select:all',j.code);okb.appendChild(c);
+  var b=el('button','margin-top:10px;width:100%;font-family:inherit;font-weight:700;font-size:15px;padding:11px;border-radius:10px;border:0;cursor:pointer;background:#3FE08E;color:#04210F','نسخ الكود');b.type='button';
+  b.onclick=function(){(navigator.clipboard?navigator.clipboard.writeText(j.code):Promise.reject()).then(function(){b.textContent='تم النسخ ✓'},function(){var r=document.createRange();r.selectNodeContents(c);var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='حدّد الكود وانسخه'})};okb.appendChild(b);
+  okb.appendChild(el('div','margin-top:8px;font-size:13px','الصق الكود في شاشة التفعيل في التطبيق. صالح حتى '+d.toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'})+'.'));
+ }).catch(function(){say(err,'تعذّر الاتصال. تحقق من الإنترنت وحاول مرة أخرى.')}).then(function(){req.disabled=false;req.textContent=lbl})};
 renderTab();renderTerm();
 })();
 
 </script>
 </body>
 </html>
-<!-- deploy 2026-12-03T05:40:58Z -->

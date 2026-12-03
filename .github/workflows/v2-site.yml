@@ -5,22 +5,59 @@ on:
   workflow_dispatch:
 env:
   CLOUDFLARE_ACCOUNT_ID: 3cc045a1b530359db11dcc603ec49304
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   PROJECT: control-academy
+  KV_TITLE: control-academy-trials
+  W: npx -y wrangler@3
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    defaults: { run: { working-directory: v2/site } }
     steps:
       - uses: actions/checkout@v4
       - name: Check token
         id: tok
-        env: { T: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
-        run: |
-          if [ -z "$T" ]; then echo "::warning::CLOUDFLARE_API_TOKEN secret is missing — skipping deploy"; echo "ok=0" >> $GITHUB_OUTPUT; else echo "ok=1" >> $GITHUB_OUTPUT; fi
-      - name: Create Pages project (first time only)
+        run: if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::CLOUDFLARE_API_TOKEN secret is missing — skipping deploy"; echo "ok=0" >> $GITHUB_OUTPUT; else echo "ok=1" >> $GITHUB_OUTPUT; fi
+      - name: Pages project (first time only)
         if: steps.tok.outputs.ok == '1'
-        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
-        run: npx -y wrangler@3 pages project create "$PROJECT" --production-branch=main || true
+        run: $W pages project create "$PROJECT" --production-branch=main || true
+      - name: KV namespace for trials + wrangler.toml
+        if: steps.tok.outputs.ok == '1'
+        run: |
+          id=$($W kv namespace list 2>/dev/null | jq -r --arg t "$KV_TITLE" '.[]|select(.title==$t)|.id' | head -1)
+          if [ -z "$id" ]; then
+            $W kv namespace create "$KV_TITLE" || true
+            id=$($W kv namespace list | jq -r --arg t "$KV_TITLE" '.[]|select(.title==$t)|.id' | head -1)
+          fi
+          test -n "$id" || { echo "::error::could not get the KV namespace"; exit 1; }
+          printf 'name = "%s"\npages_build_output_dir = "public"\ncompatibility_date = "2025-06-01"\n\n[[kv_namespaces]]\nbinding = "TRIALS"\nid = "%s"\n' "$PROJECT" "$id" > wrangler.toml
+          cat wrangler.toml
+      - name: Trial signing key (made once, lives only in Cloudflare)
+        if: steps.tok.outputs.ok == '1'
+        run: |
+          list=$($W pages secret list --project-name "$PROJECT" 2>&1) || { echo "$list"; echo "::error::cannot list secrets"; exit 1; }
+          echo "$list" | grep -v -i token || true
+          if echo "$list" | grep -q TRIAL_SEED; then echo "TRIAL_SEED already set"; else
+            node -e "process.stdout.write(Buffer.from(require('crypto').randomBytes(32)).toString('base64'))" | $W pages secret put TRIAL_SEED --project-name "$PROJECT"
+          fi
       - name: Deploy
         if: steps.tok.outputs.ok == '1'
-        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
-        run: npx -y wrangler@3 pages deploy v2/site --project-name="$PROJECT" --branch=main --commit-dirty=true
+        run: $W pages deploy --project-name="$PROJECT" --branch=main --commit-dirty=true
+      - name: Smoke test (trial key + a code for a random device)
+        if: steps.tok.outputs.ok == '1'
+        working-directory: .
+        run: |
+          sleep 15
+          base=https://$PROJECT.pages.dev
+          pub=$(curl -fsS $base/api/trial-key | jq -r .publicKey); echo "TRIAL PUBLIC KEY: $pub"
+          dev=$(python3 -c "import random;a='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';s=''.join(random.choice(a) for _ in range(10));print(s[:5]+'-'+s[5:])")
+          res=$(curl -sS -X POST $base/api/trial -H 'content-type: application/json' -d "{\"device\":\"$dev\"}"); echo "$res"
+          pip -q install cryptography >/dev/null 2>&1 || true
+          PUB="$pub" RES="$res" python3 - <<'PY'
+          import os,json,base64
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+          k=Ed25519PublicKey.from_public_bytes(base64.b64decode(os.environ['PUB']))
+          c=json.loads(os.environ['RES'])['code'][4:]; raw=base64.urlsafe_b64decode(c+'='*(-len(c)%4))
+          k.verify(raw[17:],raw[:17]); d=int.from_bytes(raw[13:17],'big')-int.from_bytes(raw[9:13],'big')
+          assert raw[1]==1 and raw[2]==0 and d==7200, (raw[:3], d); print('trial code verified:', d//1440, 'days')
+          PY

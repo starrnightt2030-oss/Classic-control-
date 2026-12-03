@@ -92,7 +92,11 @@ def release(a) -> None:
             win["patch"] = p
     notes = os.environ.get("NOTES", "").strip()
     # the commit's first paragraph, without trailers
-    notes = "\n".join(l for l in notes.split("\n\n")[0].splitlines() if not l.lower().startswith(("co-authored-by", "claude-session")))
+    # a paragraph that starts with «للمستخدم:» is what the update screen shows (Arabic);
+    # otherwise the commit's first paragraph
+    paras = [p.strip() for p in notes.split("\n\n")]
+    user = next((p.split(":", 1)[1].strip() for p in paras if p.startswith("للمستخدم:")), None)
+    notes = user if user else "\n".join(l for l in paras[0].splitlines() if not l.lower().startswith(("co-authored-by", "claude-session")))
     out = {
         "build": a.build,
         "version": a.version,

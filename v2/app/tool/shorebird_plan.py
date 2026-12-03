@@ -91,6 +91,12 @@ def plan(a) -> None:
         android = dict(last["android"])
         android.setdefault("tag", f"v2-app-build-{base}")
         info = {"native": nat, "base": base, "release": rel, "patchOf": base, "android": android}
+        extra = [l.split() for l in (APP / "tool/extra_patch_bases.txt").read_text(encoding="utf-8").splitlines()
+                 if l.strip() and not l.lstrip().startswith("#")] if (APP / "tool/extra_patch_bases.txt").exists() else []
+        extra = [(int(b), r) for b, r in extra if int(b) != base]
+        if extra:
+            info["alsoPatched"] = [b for b, _ in extra]
+        output(extra=" ".join(f"{b}:{r}" for b, r in extra))
         mode = "patch"
     else:
         base, rel = a.build, f"{version}+{a.build}"

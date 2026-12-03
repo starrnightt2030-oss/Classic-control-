@@ -112,4 +112,15 @@ void main() {
       {'tag_name': 'v2-app-latest', 'assets': [{'name': 'update.json', 'browser_download_url': 'x'}]}
     ]), isNull, reason: 'the fixed copy is not a build of its own');
   });
+
+  test('a code patch can also serve an older APK base', () {
+    final i = UpdateInfo.fromJson({
+      'build': 82, 'version': '2.3.0', 'sha': 'x', 'notes': '', 'repo': 'a/b',
+      'shorebird': {'base': 79, 'release': '2.3.0+79', 'patchOf': 79, 'alsoPatched': [76]},
+    }, tag: 'v2-app-build-82');
+    expect(i.patchesBase(79), isTrue);
+    expect(i.patchesBase(76), isTrue);
+    expect(i.patchesBase(70), isFalse);
+    expect(i.patchesBase(0), isFalse);
+  });
 }

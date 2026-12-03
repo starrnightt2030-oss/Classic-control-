@@ -1,0 +1,3 @@
+test/trial_key_test.dart
+test/license_test.dart
+test/lock_page_compile_test.dart

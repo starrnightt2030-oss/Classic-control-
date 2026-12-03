@@ -308,7 +308,7 @@ class _LockPageState extends State<LockPage> with WidgetsBindingObserver {
     final (IconData icon, Color col, String title, String sub) = switch (s) {
       LicenseState.none when !lic.ready => (Icons.hourglass_top_rounded, CC.amber, 'جارٍ التحقق…', ''),
       LicenseState.none => (Icons.waving_hand_rounded, CC.amber, 'مرحبًا بك في ${AppInfo.brandEn}',
-          'لتشغيل التطبيق اطلب كود التجربة المجانية (${cfg.trialDays} ${cfg.trialDays <= 10 ? 'أيام' : 'يومًا'}) عبر واتساب، ثم الصقه بالأسفل. الكود يعمل على هذا الجهاز فقط.'),
+          'لتشغيل التطبيق احصل على التجربة المجانية (${LicenseService.trialMaxDays} أيام) بضغطة واحدة، أو اطلب الكود عبر واتساب ثم الصقه بالأسفل. الكود يعمل على هذا الجهاز فقط.'),
       LicenseState.trialEnded => (Icons.lock_clock_rounded, CC.gold, 'انتهت الفترة المجانية',
           'نتمنى أن يكون التطبيق قد أفادك. لمتابعة الاستخدام اختر الاشتراك المناسب، وحوّل المبلغ، ثم أرسل صورة التحويل على واتساب ليصلك كود التفعيل.'),
       LicenseState.expired => (Icons.lock_rounded, CC.gold, 'انتهى اشتراكك', 'جدّد اشتراكك لتعود إلى كل المحتوى. حوّل المبلغ وأرسل صورة التحويل على واتساب ليصلك كود التجديد.'),
@@ -387,17 +387,43 @@ class _LockPageState extends State<LockPage> with WidgetsBindingObserver {
         ]),
       );
 
+  Future<void> _getTrial() async {
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    final err = await lic.requestTrial();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = err == null;
+      _msg = err ?? 'تم تفعيل التجربة المجانية لمدة ${LicenseService.trialMaxDays} أيام.';
+    });
+    if (err == null && widget.onClose != null) widget.onClose!();
+  }
+
   Widget _trialBox() => Glass(
         radius: 18,
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسمك (اختياري)', border: OutlineInputBorder())),
-          const SizedBox(height: 12),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1FA463), padding: const EdgeInsets.symmetric(vertical: 14)),
+            style: FilledButton.styleFrom(backgroundColor: CC.gold, foregroundColor: const Color(0xFF1C0E00), padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: _busy ? null : _getTrial,
+            icon: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4))
+                : const Icon(Icons.bolt_rounded),
+            label: const Text('احصل على تجربة مجانية ${LicenseService.trialMaxDays} أيام الآن', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 6),
+          const Text('يتطلب اتصالًا بالإنترنت مرة واحدة. تجربة واحدة لكل جهاز.', textAlign: TextAlign.center, style: TextStyle(color: CC.muted, fontSize: 12)),
+          const SizedBox(height: 12),
+          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسمك (اختياري)', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF1FA463), padding: const EdgeInsets.symmetric(vertical: 12)),
             onPressed: () => _wa('السلام عليكم، أريد كود التجربة المجانية لتطبيق ${AppInfo.brandEn}.\nرقم الجهاز: ${lic.deviceText}$_nameLine'),
             icon: const Icon(Icons.chat_rounded),
-            label: const Text('اطلب كود التجربة عبر واتساب', style: TextStyle(fontWeight: FontWeight.w800)),
+            label: const Text('أو اطلب الكود عبر واتساب', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ]),
       );

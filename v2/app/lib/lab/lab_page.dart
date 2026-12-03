@@ -2376,18 +2376,39 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _olSheet(String id) {
     showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      // see-through: the motor and its heat bar stay in sight while the setting changes
+      barrierColor: Colors.transparent,
+      builder: (ctx) => StreamBuilder<int>(
+        stream: Stream.periodic(const Duration(milliseconds: 200), (i) => i),
+        builder: (ctx, _) => StatefulBuilder(builder: (ctx, set) {
         final c = sim?.byId(id);
         final p = doc.byId(id);
         if (p == null) return const SizedBox();
         final setA = (c?.num_('set') ?? (p.p['set'] as num?)?.toDouble() ?? 8.5);
+        final heat = ((c?.s.heat ?? 0) / 150).clamp(0.0, 1.0).toDouble();
+        final tripped = c?.s.trip ?? false;
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('${p.d.nameAr} $id', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text(c == null ? 'التيار غير مقاس الآن' : 'تيار المحرك الآن: ${c.s.current.toStringAsFixed(1)} أمبير · الحرارة ${(c.s.heat / 1.5).round()}٪',
+            Text(c == null ? 'شغّل التغذية لترى التيار والحرارة.' : 'تيار المحرك الآن: ${c.s.current.toStringAsFixed(1)} أمبير · الضبط ${setA.toStringAsFixed(1)} أمبير',
                 style: const TextStyle(color: CC.muted)),
+            if (c != null) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Text(tripped ? 'فصل!' : 'الحرارة ${(heat * 100).round()}٪',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: tripped ? CC.red : heatColor(heat))),
+                const SizedBox(width: 10),
+                Expanded(child: HeatBar(tripped ? 1 : heat, height: 10)),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                  tripped
+                      ? 'الأوفرلود فصل: نقطة 95-96 فتحت والكونتاكتور سقط. استنى لحد ما يبرد واضغط RESET.'
+                      : (c.s.current > setA * 1.05 ? 'التيار أعلى من الضبط: البايمتال بيسخن، ولو استمر هيفصل.' : 'التيار في حدود الضبط: مفيش سخونة زيادة.'),
+                  style: TextStyle(fontSize: 12.5, color: tripped ? CC.red : CC.text2, height: 1.5)),
+            ],
             const SizedBox(height: 14),
             Text('ضبط التيار: ${setA.toStringAsFixed(1)} أمبير', style: const TextStyle(fontWeight: FontWeight.w700)),
             Slider(
@@ -2406,7 +2427,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             const Text('اضبطه على تيار لوحة المحرك (8.5 أمبير). الأقل يفصل بلا سبب، والأعلى يلغي الحماية.',
                 style: TextStyle(fontSize: 12.5, color: CC.muted, height: 1.6)),
             const SizedBox(height: 14),
-            if (p.def == 'ol')
+            if (p.d.engine == 'ol')
               Row(children: [
                 Expanded(
                     child: OutlinedButton(
@@ -2433,6 +2454,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
           ]),
         );
       }),
+      ),
     );
   }
 
@@ -3407,7 +3429,11 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       case 'mpcb':
         return [badge(c.s.trip ? 'TRIP' : (c.s.on ? 'I · ON' : 'O · OFF'), c.s.trip ? CC.red : (c.s.on ? const Color(0xFF1FA463) : const Color(0xFF59657A)))];
       case 'ol':
-        return [badge(c.s.trip ? 'TRIP' : '${c.num_('set').toStringAsFixed(1)} A', c.s.trip ? CC.red : const Color(0xFF59657A))];
+        final h = (c.s.heat / 150).clamp(0.0, 1.0).toDouble();
+        return [
+          badge(c.s.trip ? 'TRIP' : '${c.num_('set').toStringAsFixed(1)} A${h > 0.05 ? ' · ${(h * 100).round()}٪' : ''}',
+              c.s.trip ? CC.red : (h > 0.05 ? heatColor(h) : const Color(0xFF59657A))),
+        ];
       case 'pb_no':
       case 'pb_nc':
       case 'estop':
@@ -3447,8 +3473,37 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             }[c.s.mode] ??
             c.s.mode;
         final bad = c.s.mode == 'single' || c.s.mode == 'over' || c.s.mode == 'dead';
+        final heat = (c.s.heat / 150).clamp(0.0, 1.0).toDouble();
         return [
           ...spin,
+          // the motor's temperature under it: green → yellow → orange → red
+          Positioned(
+            left: 4 * kPx,
+            right: 4 * kPx,
+            bottom: -9 * kPx,
+            height: 6.5 * kPx,
+            child: IgnorePointer(
+              child: Row(children: [
+                Text('🌡', style: TextStyle(fontSize: 5 * kPx, height: 1)),
+                SizedBox(width: 1.5 * kPx),
+                Expanded(child: HeatBar(heat, height: 3 * kPx)),
+                SizedBox(width: 1.5 * kPx),
+                Text('${(heat * 100).round()}٪',
+                    textDirection: TextDirection.ltr, style: TextStyle(fontSize: 4.6 * kPx, color: heatColor(heat), fontWeight: FontWeight.w800, height: 1)),
+              ]),
+            ),
+          ),
+          if (heat > 0.6)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6 * kPx),
+                    boxShadow: [BoxShadow(color: heatColor(heat).withValues(alpha: (heat - 0.6) * 1.4), blurRadius: 40, spreadRadius: 2)],
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             right: 4 * kPx,
             bottom: 6 * kPx,
@@ -3913,4 +3968,38 @@ class _Tracked {
   final int order;
   bool fixed = false;
   _Tracked(this.issue, this.order);
+}
+
+
+/// green → yellow → orange → red as [t] goes 0 → 1
+Color heatColor(double t) {
+  const stops = [Color(0xFF2FE07A), Color(0xFFFFD21A), Color(0xFFFF8A00), Color(0xFFFF3B30)];
+  final x = (t.clamp(0.0, 1.0) * 3);
+  final i = x.floor().clamp(0, 2);
+  return Color.lerp(stops[i], stops[i + 1], x - i)!;
+}
+
+/// a thin bar filling with heat, coloured by how hot it is
+class HeatBar extends StatelessWidget {
+  final double value, height;
+  const HeatBar(this.value, {super.key, this.height = 8});
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(height),
+        child: SizedBox(
+          height: height,
+          child: Stack(fit: StackFit.expand, children: [
+            const ColoredBox(color: Color(0x66101828)),
+            FractionallySizedBox(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: value.clamp(0.0, 1.0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [const Color(0xFF2FE07A), heatColor(value * 0.5), heatColor(value)]),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
 }

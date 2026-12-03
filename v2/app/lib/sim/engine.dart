@@ -542,6 +542,12 @@ class Nets {
   String? group(String term) => pot(term)?.g;
 }
 
+/// the overload's bimetal trips at this temperature (θ ≈ (I / setting)², lagged)
+const kOlTrip = 1.25;
+
+/// 0…150 for the screen: rated running (θ = 1) still green (about a quarter), the trip point 150
+double olHeat(double theta) => 150 * math.pow((theta / kOlTrip).clamp(0.0, 1.0), 6).toDouble();
+
 // ---------------------------------------------------------------- lab
 class Lab {
   final List<Comp> comps = [];
@@ -1110,6 +1116,70 @@ class Lab {
     }
   }
 
+  (int, int)? _feedKey;
+  final Map<String, ({Comp? ol, List<Comp> meters})> _feedMemo = {};
+
+  /// what feeds motor [m]: the overload (or motor breaker) and the meters met going from
+  /// its terminals towards the supply, over the wires and up through the poles of the
+  /// devices on the way (never down into another motor's branch)
+  ({Comp? ol, List<Comp> meters}) feederOf(Comp m) {
+    final key = (wires.length, comps.length);
+    if (_feedKey != key) {
+      _feedKey = key;
+      _feedMemo.clear();
+    }
+    return _feedMemo[m.id] ??= _findFeeder(m);
+  }
+
+  ({Comp? ol, List<Comp> meters}) _findFeeder(Comp m) {
+    final adj = <String, List<String>>{};
+    for (final w in wires) {
+      (adj[w.a] ??= []).add(w.b);
+      (adj[w.b] ??= []).add(w.a);
+    }
+    const p3 = [('2', '1'), ('4', '3'), ('6', '5')];
+    List<(String, String)> up(Comp c) => switch (c.type) {
+          'kc' || 'ol' || 'mpcb' || 'mcb3' || 'isol3' => p3,
+          'mcb1' || 'fuse' => const [('2', '1')],
+          'mcb2' => const [('2', '1'), ('4', '3')],
+          'mcb4' => const [('2', '1'), ('4', '3'), ('6', '5'), ('8', '7')],
+          'tb' => const [('1', '2'), ('2', '1')],
+          'am' => const [('X1', 'X2'), ('X2', 'X1')],
+          'kwh' => const [('3', '1'), ('6', '4')],
+          _ => const [],
+        };
+    final seen = <String>{};
+    final queue = <String>[for (final t in const ['U1', 'V1', 'W1']) '${m.id}.$t'];
+    Comp? ol;
+    final meters = <Comp>[];
+    var steps = 0;
+    while (queue.isNotEmpty && steps++ < 4000) {
+      final t = queue.removeAt(0);
+      if (!seen.add(t)) continue;
+      final dot = t.indexOf('.');
+      if (dot < 0) continue;
+      final c = byId(t.substring(0, dot));
+      final x = t.substring(dot + 1);
+      final next = <String>[...?adj[t]];
+      if (c != null && c.id != m.id) {
+        if (c.type == 'sup') continue;
+        if ((c.type == 'ol' || c.type == 'mpcb') && const {'2', '4', '6'}.contains(x)) ol ??= c;
+        if ((c.type == 'am' || c.type == 'kwh') && !meters.contains(c)) meters.add(c);
+        for (final (o, i) in up(c)) {
+          if (x == o) next.add('${c.id}.$i');
+        }
+        // an overload clipped on a contactor takes its 1-3-5 from the contactor's 2-4-6
+        if (c.type == 'ol' && c.attach != null) {
+          for (final (o, i) in p3) {
+            if (x == i) next.add('${c.attach}.$o');
+          }
+        }
+      }
+      queue.addAll(next);
+    }
+    return (ol: ol, meters: meters);
+  }
+
   /// Advance time; returns true when a contact changed and the circuit must be re-solved.
   bool tick(double dt) {
     t += dt;
@@ -1193,7 +1263,10 @@ class Lab {
       if (c.type == 'mach') dirty = _machTick(c, dt) || dirty;
     }
     for (final c in comps) {
-      if ((c.type == 'ol' || c.type == 'mpcb') && c.s.trip) c.s.heat = math.max(0.0, c.s.heat - 25 * dt);
+      if ((c.type == 'ol' || c.type == 'mpcb') && c.s.trip) {
+        c.s.k -= c.s.k * dt / 5; // cooling down after a trip
+        c.s.heat = olHeat(c.s.k);
+      }
     }
     final tr = track;
     if (tr != null) {
@@ -1280,9 +1353,9 @@ class Lab {
     final slip = tgt > 0 ? math.max(0.0, tgt - s.spd) / tgt : 0.0;
     var i = 0.0;
     if (s.mode == 'delta' || s.mode == 'run') {
-      i = inom * (1 + 5 * math.pow(slip, 0.8));
+      i = inom * (1 + 5 * math.pow(slip, 1.5));
     } else if (s.mode == 'star') {
-      i = inom / 3 * (1 + 5 * math.pow(slip, 0.8)) * 1.15;
+      i = inom / 3 * (1 + 5 * math.pow(slip, 1.5)) * 1.15;
     } else if (s.mode == 'single') {
       i = inom * 5;
     } else if (s.mode == 'over') {
@@ -1290,12 +1363,12 @@ class Lab {
     }
     if (s.load && (s.mode == 'delta' || s.mode == 'star' || s.mode == 'run')) i *= 2.2;
     s.current = i;
-    // an ammeter in this motor's line reads its current; an energy meter feeding it counts
-    final nn = nets;
-    if (nn != null && i > 0) {
-      for (final a in comps) {
-        if (a.type == 'am' && ['X1', 'X2'].any((x) => ['U1', 'V1', 'W1'].any((u) => nn.same('${a.id}.$x', '${c.id}.$u')))) a.s.current = i;
-        if (a.type == 'kwh' && ['U1', 'V1', 'W1'].any((u) => nn.same('${a.id}.3', '${c.id}.$u'))) {
+    // the ammeters in this motor's line read its current; an energy meter feeding it counts
+    final feed = feederOf(c);
+    if (i > 0) {
+      for (final a in feed.meters) {
+        if (a.type == 'am') a.s.current += i;
+        if (a.type == 'kwh') {
           final w = (c.type == 'motor1' ? 230.0 : 400.0 * 1.732) * i * 0.85;
           a.s.current += w; // watts now
           a.s.el += w * dt / 3600000; // kWh
@@ -1304,32 +1377,44 @@ class Lab {
     }
     s.ang = (s.ang + s.spd * (s.dir == 0 ? 1 : s.dir) * dt * 900) % 360;
     final n = nets;
-    Comp? ol;
-    if (n != null) {
-      for (final o in comps) {
-        if (o.type != 'ol' && o.type != 'mpcb') continue;
-        if (['2', '4', '6'].any((t) => ['U1', 'V1', 'W1'].any((u) => n.same('${o.id}.$t', '${c.id}.$u')))) {
-          ol = o;
-          break;
-        }
-      }
+    // its own overload: the one met first going from its terminals towards the supply;
+    // else the only overload whose outputs share its net
+    Comp? ol = feed.ol;
+    if (ol == null && n != null) {
+      final cand = [
+        for (final o in comps)
+          if ((o.type == 'ol' || o.type == 'mpcb') && ['2', '4', '6'].any((t) => ['U1', 'V1', 'W1'].any((u) => n.same('${o.id}.$t', '${c.id}.$u')))) o
+      ];
+      if (cand.length == 1) ol = cand.first;
     }
     if (ol != null) {
       ol.s.current = i;
       final r = i / ol.num_('set');
-      if (r > 1.1 && !ol.s.trip) {
-        ol.s.heat += 1.2 * (r * r - 1.1) * dt; // about class 10: a direct-on-line start (6 × In) takes ~5 s to trip
-      } else if (!ol.s.trip) {
-        ol.s.heat = math.max(0.0, ol.s.heat - 12 * dt);
+      // the bimetal's temperature θ follows (I / setting)² with a 5 s lag (the start's
+      // 6 × In is felt only up to 2); it trips at θ = 1.25. Set at the motor's In, a start
+      // and steady running stay well below; 15 % low trips in ~10 s, 30 % low in ~5 s
+      if (!ol.s.trip) {
+        ol.s.k += (math.min(r * r, 2.0) - ol.s.k) * dt / 5;
+        ol.s.heat = olHeat(ol.s.k);
       }
-      if (ol.s.heat > 150 && !ol.s.trip) {
+      s.heat = ol.s.heat; // the motor is as warm as its overload feels it
+      if (ol.s.k >= kOlTrip && !ol.s.trip) {
         ol.s.trip = true;
         ol.s.heat = 150;
         if (ol.type == 'mpcb') ol.s.on = false;
         dirty = true;
         emit(SimEvent('oltrip', ol.id));
       }
-    } else if (s.mode == 'single' || s.mode == 'over') {
+    }
+    if (ol == null || ol.s.trip) {
+      // no overload sees it (or it tripped): the motor warms with its own current and cools
+      final r = i / inom;
+      s.k += (math.min(r * r, 2.0) - s.k) * dt / 5;
+      s.heat = olHeat(s.k);
+    } else {
+      s.k = ol.s.k;
+    }
+    if (ol == null && (s.mode == 'single' || s.mode == 'over')) {
       s.burn += dt;
       if (s.burn > 6 && !s.dead) {
         s.dead = true;
@@ -1389,13 +1474,13 @@ class Lab {
             return;
           }
           c.s.trip = false;
-          c.s.heat = 0;
           emit(SimEvent('olreset', id));
         }
       case 'oltest':
         if (!c.s.trip) {
           c.s.trip = true;
-          c.s.heat = 60;
+          c.s.k = kOlTrip * 0.75;
+          c.s.heat = olHeat(c.s.k);
           emit(SimEvent('oltrip', id));
         }
       case 'ls':

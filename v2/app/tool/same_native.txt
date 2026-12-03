@@ -1,0 +1,2 @@
+# <base> <native hash>: this tree is native-identical to that base (see tool/shorebird_plan.py)
+82 c9acadd0855d5d3c9bdaa319be060e506c3b6851fc04f1e5e1d6435acedc9c55

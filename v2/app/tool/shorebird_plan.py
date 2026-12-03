@@ -30,7 +30,8 @@ ROOT = APP.parent.parent
 
 # tracked files that only change the Dart program (a patch carries them) or never reach it
 DART_ONLY = ("v2/app/lib/", "v2/app/test/", "v2/app/README", "v2/app/tool/pack_manifest.py", "v2/app/tool/win_patch.py",
-             "v2/app/tool/shorebird_plan.py", "v2/app/tool/quick_tests.txt")
+             "v2/app/tool/shorebird_plan.py", "v2/app/tool/quick_tests.txt",
+             "v2/app/tool/extra_patch_bases.txt", "v2/app/tool/same_native.txt")
 
 
 def native_hash(flutter: str) -> str:
@@ -86,6 +87,12 @@ def plan(a) -> None:
     nat = native_hash(a.flutter)
     last = latest(a.repo)
     sb = last.get("shorebird") or {}
+    # tool/same_native.txt: "<base> <hash>" lines — this tree's native side (hash) is known to be
+    # the same as that base's, though its stored hash differs (a hashing change, not a native one)
+    same = APP / "tool/same_native.txt"
+    known = {tuple(l.split()[:2]) for l in same.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")} if same.exists() else set()
+    if sb.get("base") and (str(sb["base"]), nat) in known:
+        sb["native"] = nat
     if sb.get("native") == nat and sb.get("base") and sb.get("release") and last.get("android"):
         base, rel = int(sb["base"]), sb["release"]
         android = dict(last["android"])

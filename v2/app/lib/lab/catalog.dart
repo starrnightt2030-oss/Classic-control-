@@ -36,10 +36,33 @@ class Sprites {
       });
       _m[k] = SpriteInfo(k, (m['w'] as num) / ppm, (m['h'] as num) / ppm, ppm, t);
     });
+    // the stand-alone overload on its own DIN base: the overload's sprite with an input
+    // terminal row (1/L1 3/L2 5/L3) where its copper fingers were (drawn by the lab)
+    final ol = _m['overload'];
+    if (ol != null) {
+      const top = OverloadBase.rowH, cut = OverloadBase.body; // px of the source sprite
+      final dy = (top - cut) / ppm;
+      final t = {for (final e in ol.terms.entries) e.key: (e.value.$1, e.value.$2 + dy)};
+      final rowY = (OverloadBase.rowTermY) / ppm;
+      for (final (k, src) in const [('1_L1', '2_T1'), ('3_L2', '4_T2'), ('5_L3', '6_T3')]) {
+        final s = ol.terms[src];
+        if (s != null) t[k] = (s.$1, rowY);
+      }
+      _m['overload_base'] = SpriteInfo('overload', ol.wMm, ol.hMm + dy, ppm, t);
+    }
     loaded = true;
   }
 
   static SpriteInfo? of(String name) => _m[name];
+}
+
+/// how the stand-alone overload is cut from the overload sprite (source pixels): the
+/// output terminal row y0..y1 is drawn again on top as the input row, and the body from
+/// [body] down (under the copper fingers) follows it
+class OverloadBase {
+  static const y0 = 424.0, y1 = 587.0, body = 180.0, srcW = 384.0, srcH = 632.0;
+  static const rowH = y1 - y0;
+  static const rowTermY = 500.0 - y0;
 }
 
 enum Mount { din, free }
@@ -181,9 +204,9 @@ final Map<String, LabPartDef> kLabParts = {
         key: 'ol', nameAr: 'أوفرلود يُركَّب على الكونتاكتور (خرج فقط)', category: 'الكونتاكتورات', sprite: 'overload', engine: 'ol', prefix: 'F',
         terms: {'2_T1': '2', '4_T2': '4', '6_T3': '6', '95': '95', '96': '96', '97': '97', '98': '98'}, params: {'set': 8.5}, attachTo: 'kc'),
     const LabPartDef(
-        key: 'ol_free', nameAr: 'أوفرلود مستقل بدخل وخرج (على القضيب)', category: 'الكونتاكتورات', sprite: 'overload', engine: 'ol', prefix: 'F',
-        terms: {'2_T1': '2', '4_T2': '4', '6_T3': '6', '95': '95', '96': '96', '97': '97', '98': '98'}, params: {'set': 8.5},
-        extraTerms: {'1': (7.5, 5.0), '3': (18.5, 5.0), '5': (29.5, 5.0)}),
+        key: 'ol_free', nameAr: 'أوفرلود مستقل بقاعدة (دخل 1-3-5 وخرج 2-4-6)', category: 'الكونتاكتورات', sprite: 'overload_base', engine: 'ol', prefix: 'F',
+        terms: {'1_L1': '1', '3_L2': '3', '5_L3': '5', '2_T1': '2', '4_T2': '4', '6_T3': '6', '95': '95', '96': '96', '97': '97', '98': '98'},
+        params: {'set': 8.5}),
     const LabPartDef(
         key: 'relay', nameAr: 'مرحّل مساعد بقاعدته', category: 'المرحلات والمؤقتات', sprite: 'relay_my4', engine: 'relay', prefix: 'KA',
         terms: {'13': 'A1', '14': 'A2', '9': '11', '1': '12', '5': '14', '10': '21', '2': '22', '6': '24'}, params: {'coilV': 220.0}),

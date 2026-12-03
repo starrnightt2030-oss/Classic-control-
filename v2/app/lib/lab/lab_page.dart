@@ -71,6 +71,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   String? selPart;
   int? selWire;
   String? pending; // first terminal of a wire being drawn
+  /// chain wiring: each new wire starts where the last one ended (95→96→S1…)
+  bool _chain = false;
   String? _pendingBefore;
   String color = 'auto';
   bool showUi = true;
@@ -194,6 +196,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   Future<void> _load() async {
     await Sprites.load();
     final prefs = await SharedPreferences.getInstance();
+    _chain = prefs.getBool('lab_chain') ?? false;
     final exId = widget.exam?.circuitId ?? widget.exercise;
     final c = exId == null ? null : circuitById(exId);
     if (c != null) ex = buildExercise(c);
@@ -617,7 +620,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         final p = _partAt(mm);
         if (p != null && (p.id == selPart || !p.structural)) {
           _hold?.cancel();
-          _hold = Timer(const Duration(milliseconds: 420), () {
+          _hold = Timer(const Duration(milliseconds: 300), () {
             if (!mounted || _pointer != e.pointer || _wireTo != null || _wireFrom == null) return;
             setState(() {
               _wireFrom = null;
@@ -644,10 +647,15 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     // a short touch leaves the part alone (the finger was after a terminal): only
     // holding it still picks it up
     final p = _partAt(mm);
+    // the part already selected moves at once, no need to hold it again
+    if (p != null && p.id == selPart && !_inExam) {
+      _startPartDrag(p);
+      return;
+    }
     if (p != null && (p.id == selPart || !p.structural || p.def == 'din_rail')) {
       _hold?.cancel();
       final pointer = e.pointer;
-      _hold = Timer(const Duration(milliseconds: 420), () {
+      _hold = Timer(const Duration(milliseconds: 300), () {
         if (!mounted || _pointer != pointer || _multi) return;
         HapticFeedback.mediumImpact();
         AudioService.instance.sfx('part_select');
@@ -1064,6 +1072,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       });
       if (to != null && to != from) {
         _connect(from, to);
+        _chainFrom(to);
       } else {
         AudioService.instance.sfx('ui_whoosh');
       }
@@ -1236,6 +1245,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final a = pending!;
     pending = null;
     _connect(a, t);
+    _chainFrom(t);
+  }
+
+  /// chain wiring: the next wire starts at [t] (when it has room for one more)
+  void _chainFrom(String t) {
+    if (!_chain || _wiresOn(t) >= kMaxWiresPerTerm) return;
+    setState(() => pending = t);
   }
 
   /// a new wire between two terminals (at most [kMaxWiresPerTerm] under one screw)
@@ -3078,6 +3094,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
           bottom: 0,
           child: Image.asset(p.d.info?.asset ?? 'assets/panel/motor.webp', fit: BoxFit.contain, filterQuality: FilterQuality.medium),
         ));
+    } else if (p.d.sprite == 'overload_base') {
+      children.add(Positioned.fill(child: _overloadBase()));
     } else {
       children.add(Positioned.fill(child: Image.asset(p.d.info?.asset ?? '', fit: BoxFit.fill, filterQuality: FilterQuality.medium)));
     }
@@ -3179,6 +3197,53 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
           ),
         ),
       ];
+
+  /// the stand-alone overload: its input terminal row on top (the output row drawn again,
+  /// relabelled 1/L1 3/L2 5/L3), then the overload body without its copper fingers
+  Widget _overloadBase() => LayoutBuilder(builder: (context, box) {
+        final k = box.maxWidth / OverloadBase.srcW;
+        Widget band(double from, double to, double at) => Positioned(
+              left: 0,
+              right: 0,
+              top: at * k,
+              height: (to - from) * k,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  maxHeight: OverloadBase.srcH * k,
+                  minHeight: OverloadBase.srcH * k,
+                  child: Transform.translate(
+                    offset: Offset(0, -from * k),
+                    child: Image.asset('assets/panel/overload.webp', width: box.maxWidth, height: OverloadBase.srcH * k, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+                  ),
+                ),
+              ),
+            );
+        return Stack(clipBehavior: Clip.none, children: [
+          band(OverloadBase.body, OverloadBase.srcH, OverloadBase.rowH),
+          band(OverloadBase.y0, OverloadBase.y1, 0),
+          // the copied row still says 2/T1…: cover it with the input names
+          Positioned(
+            left: 14 * k,
+            top: 124 * k,
+            width: 286 * k,
+            height: 32 * k,
+            child: ColoredBox(
+              color: const Color(0xFFE5E5E5),
+              child: Stack(children: [
+                for (final (x, t) in const [(60.0, '1/L1'), (148.0, '3/L2'), (236.0, '5/L3')])
+                  Positioned(
+                    left: (x - 14 - 30) * k,
+                    width: 60 * k,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(child: Text(t, style: TextStyle(fontSize: 19 * k, color: const Color(0xFF6E7480), height: 1))),
+                  ),
+              ]),
+            ),
+          ),
+        ]);
+      });
 
   List<Widget> _liveOverlay(Placed p, Comp c) {
     final sz = p.baseSize;
@@ -3403,7 +3468,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                                     ? 'امتحان: شغّل واضغط الضواغط وقِس، ثم حدّد كل عطل من الزر الأصفر'
                                 : ex != null
                                     ? 'تمرين: وصّل حسب المخطط، ثم افحص التوصيل وشغّل'
-                                    : 'اسحب من طرف لطرف للتوصيل · مطوّلًا على المكون لتحريكه',
+                                    : 'اسحب من طرف لطرف أو اضغط طرفين للتوصيل · اضغط مطولًا على المكون لتحريكه، والمحدد يتحرك فورًا',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -3469,6 +3534,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 if (ex != null) _tool(Icons.fact_check_outlined, 'فحص التوصيل', _checkWiring),
                 _tool(Icons.add_rounded, 'المكونات', () => setState(() => libOpen = !libOpen), active: libOpen),
                 _colorTool(),
+                _tool(Icons.link_rounded, _chain ? 'توصيل متتابع: يعمل' : 'توصيل متتابع', () {
+                  setState(() => _chain = !_chain);
+                  SharedPreferences.getInstance().then((p) => p.setBool('lab_chain', _chain));
+                  _toast(_chain
+                      ? 'التوصيل المتتابع شغّال: كل سلك جديد يبدأ من آخر طرف وصلت له. اضغط نفس الطرف لإيقاف السلسلة.'
+                      : 'التوصيل المتتابع متوقف.');
+                }, active: _chain),
                 _PowerButton(on: running, onTap: _power),
                 _tool(Icons.speed_rounded, 'جهاز القياس', () => setState(() {
                       meter = !meter;

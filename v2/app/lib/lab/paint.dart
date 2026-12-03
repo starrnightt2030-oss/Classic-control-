@@ -93,7 +93,7 @@ class PlatePainter extends CustomPainter {
   /// only repainted when one of these changes, not on every frame of a simulation.
   final int _sig;
   static int _signature(LabDoc d, String? sel) => Object.hash(d.plateW, d.plateH, d.benchW, d.doorH, sel,
-      Object.hashAll([for (final p in d.parts) if (p.def == 'din_rail') Object.hash(p.id, p.x, p.y, p.len)]));
+      Object.hashAll([for (final p in d.parts) if (p.structural) Object.hash(p.id, p.x, p.y, p.len)]));
 
   @override
   void paint(Canvas c, Size size) {
@@ -166,7 +166,36 @@ class PlatePainter extends CustomPainter {
     }
     for (final p in doc.parts) {
       if (p.def == 'din_rail') _rail(c, p.rect, p.id == selected);
+      if (p.def == 'duct') _duct(c, p.rect, p.id == selected);
     }
+  }
+
+  /// slotted PVC wire duct, its cover on
+  void _duct(Canvas c, Rect r0, bool sel) {
+    final r = Rect.fromLTWH(r0.left * kPx, r0.top * kPx, r0.width * kPx, r0.height * kPx);
+    c.drawRect(r.shift(const Offset(0, 6)), Paint()..color = const Color(0x33000000));
+    c.drawRect(r, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE9ECEE), Color(0xFFCDD2D6), Color(0xFFDDE1E4)]).createShader(r));
+    // the fingers along both edges
+    final slot = Paint()..color = const Color(0xFF9EA5AB);
+    final fw = 6 * kPx, gap = 4 * kPx, depth = r.height * 0.24;
+    for (var x = r.left + gap; x + fw < r.right; x += fw + gap) {
+      c.drawRect(Rect.fromLTWH(x + fw, r.top, gap * 0.7, depth), slot);
+      c.drawRect(Rect.fromLTWH(x + fw, r.bottom - depth, gap * 0.7, depth), slot);
+    }
+    // the cover
+    final cover = Rect.fromLTRB(r.left, r.top + depth, r.right, r.bottom - depth);
+    c.drawRect(cover, Paint()..color = const Color(0xFFEFF2F4));
+    c.drawRect(cover, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6 * kPx
+      ..color = const Color(0xFFB2B9BF));
+    final tp = TextPainter(text: TextSpan(text: '40 × 60', style: TextStyle(fontSize: 4.2 * kPx, color: const Color(0xFF8A9198))), textDirection: TextDirection.ltr)..layout();
+    tp.paint(c, Offset(cover.center.dx - tp.width / 2, cover.center.dy - tp.height / 2));
+    c.drawRect(r, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8 * kPx
+      ..color = const Color(0xFF9AA1A8));
+    if (sel) _selBox(c, r);
   }
 
   void _rail(Canvas c, Rect r0, bool sel) {
@@ -1268,4 +1297,70 @@ class _Idle implements PlantIo {
   void sense(String tag, bool active) {}
   @override
   bool has(String tag) => true;
+}
+
+
+// ------------------------------------------------------------------ panel meters
+/// the dial of a panel voltmeter / ammeter drawn over its sprite (600 px = 75 mm), with
+/// the needle at [value] on a 0…[max] scale
+class MeterDialPainter extends CustomPainter {
+  final double value, max;
+  final String unit;
+  MeterDialPainter(this.value, this.max, this.unit);
+
+  @override
+  void paint(Canvas c, Size size) {
+    final k = size.width / 600;
+    c.save();
+    c.scale(k);
+    // face and the lower band
+    c.drawRect(const Rect.fromLTRB(61, 53, 538, 412), Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFD6D9DA), Color(0xFFCDD0D1)]).createShader(const Rect.fromLTRB(61, 53, 538, 412)));
+    c.drawRect(const Rect.fromLTRB(58, 412, 541, 548), Paint()..color = const Color(0xFF888A8E));
+    const pivot = Offset(300, 412);
+    const r = 250.0;
+    final ink = Paint()
+      ..color = const Color(0xFF3C4148)
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke;
+    const a0 = 150 * math.pi / 180, a1 = 30 * math.pi / 180;
+    c.drawArc(Rect.fromCircle(center: pivot, radius: r), -a0, a0 - a1, false, ink);
+    final step = max <= 100 ? max / 5 : 100.0;
+    final minor = step / 5;
+    for (var v = 0.0; v <= max + 1e-6; v += minor) {
+      final a = a0 - (a0 - a1) * v / max;
+      final major = (v / step - (v / step).round()).abs() < 1e-6;
+      final d = Offset(math.cos(a), -math.sin(a));
+      c.drawLine(pivot + d * r, pivot + d * (r - (major ? 26 : 13)), ink..strokeWidth = major ? 4 : 2.2);
+      if (major) {
+        final tp = TextPainter(
+            text: TextSpan(text: v.toStringAsFixed(0), style: const TextStyle(fontSize: 26, color: Color(0xFF3C4148), fontWeight: FontWeight.w600)),
+            textDirection: TextDirection.ltr)
+          ..layout();
+        final o = pivot + d * (r - 52);
+        tp.paint(c, o - Offset(tp.width / 2, tp.height / 2));
+      }
+    }
+    final up = TextPainter(text: TextSpan(text: unit, style: const TextStyle(fontSize: 64, color: Color(0xFF3C4148), fontWeight: FontWeight.w700)), textDirection: TextDirection.ltr)
+      ..layout();
+    up.paint(c, Offset(300 - up.width / 2, 268));
+    // needle
+    final f = (value / max).clamp(-0.03, 1.04);
+    final a = a0 - (a0 - a1) * f;
+    final d = Offset(math.cos(a), -math.sin(a));
+    c.drawLine(pivot - d * 30, pivot + d * (r - 8), Paint()
+      ..color = const Color(0xFFE0453A)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round);
+    c.drawCircle(pivot, 22, Paint()..color = const Color(0xFF4A4F55));
+    c.drawCircle(pivot, 9, Paint()..color = const Color(0xFF2B2F34));
+    // zero adjuster
+    c.drawCircle(const Offset(300, 506), 17, Paint()..color = const Color(0xFF3A3E43));
+    c.drawLine(const Offset(289, 506), const Offset(311, 506), Paint()
+      ..color = const Color(0xFFCFD2D4)
+      ..strokeWidth = 4);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant MeterDialPainter old) => (old.value - value).abs() > max / 400 || old.max != max || old.unit != unit;
 }

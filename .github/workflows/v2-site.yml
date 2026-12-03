@@ -24,10 +24,10 @@ jobs:
       - name: KV namespace for trials + wrangler.toml
         if: steps.tok.outputs.ok == '1'
         run: |
-          id=$($W kv namespace list 2>/dev/null | jq -r --arg t "$KV_TITLE" '.[]|select(.title==$t)|.id' | head -1)
+          id=$($W kv namespace list 2>/dev/null | jq -r --arg t "$KV_TITLE" '.[]|select(.title|endswith($t))|.id' | head -1)
           if [ -z "$id" ]; then
             $W kv namespace create "$KV_TITLE" || true
-            id=$($W kv namespace list | jq -r --arg t "$KV_TITLE" '.[]|select(.title==$t)|.id' | head -1)
+            id=$($W kv namespace list 2>/dev/null | jq -r --arg t "$KV_TITLE" '.[]|select(.title|endswith($t))|.id' | head -1)
           fi
           test -n "$id" || { echo "::error::could not get the KV namespace"; exit 1; }
           printf 'name = "%s"\npages_build_output_dir = "public"\ncompatibility_date = "2025-06-01"\n\n[[kv_namespaces]]\nbinding = "TRIALS"\nid = "%s"\n' "$PROJECT" "$id" > wrangler.toml

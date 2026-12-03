@@ -35,6 +35,12 @@ class UpdateInfo {
   /// code patch; 0 when this build is not a patch
   final int codePatchOf;
 
+  /// older APK bases that got the same code patch (their native side is the same)
+  final List<int> alsoPatched;
+
+  /// this APK base gets [build]'s program as a code patch
+  bool patchesBase(int base) => base > 0 && (codePatchOf == base || alsoPatched.contains(base));
+
   /// the release that holds the APK (a code-patch build has none of its own)
   final String androidTag;
 
@@ -53,6 +59,7 @@ class UpdateInfo {
     this.patchFromCode = '',
     this.files = const {},
     this.codePatchOf = 0,
+    this.alsoPatched = const [],
     this.androidTag = '',
   });
 
@@ -83,6 +90,7 @@ class UpdateInfo {
       patchFromCode: patch?['fromCode'] as String? ?? '',
       files: files,
       codePatchOf: ((j['shorebird'] as Map<String, dynamic>?)?['patchOf'] as num?)?.toInt() ?? 0,
+      alsoPatched: [for (final b in ((j['shorebird'] as Map<String, dynamic>?)?['alsoPatched'] as List<dynamic>? ?? const [])) (b as num).toInt()],
       androidTag: (j['android'] as Map<String, dynamic>?)?['tag'] as String? ?? '',
     );
   }
@@ -251,7 +259,7 @@ class UpdateService {
   /// that is the Shorebird release [i] was patched from gets the program as a code patch.
   bool needsProgram(UpdateInfo i) {
     final mine = AppInfo.buildNumber;
-    if (Platform.isAndroid && AppInfo.apkBase > 0 && i.codePatchOf == AppInfo.apkBase) return false;
+    if (Platform.isAndroid && i.patchesBase(AppInfo.apkBase)) return false;
     return mine > 0 && i.build > mine && i.newProgramFor(PackStore.instance.code) && _fileFor(i) != null;
   }
 
@@ -260,7 +268,7 @@ class UpdateService {
   /// a code patch for this APK is waiting: download it. True once one is ready for the
   /// next start (also when it was downloaded earlier, by Shorebird itself at launch)
   Future<bool> _codePatch(UpdateInfo i) async {
-    if (!Platform.isAndroid || AppInfo.apkBase == 0 || i.codePatchOf != AppInfo.apkBase || i.build <= AppInfo.buildNumber) return false;
+    if (!Platform.isAndroid || !i.patchesBase(AppInfo.apkBase) || i.build <= AppInfo.buildNumber) return false;
     try {
       if (!_sb.isAvailable) return false;
       var st = await _sb.checkForUpdate();

@@ -21,3 +21,11 @@
 3. في GitHub: الريبو ← Settings ← Secrets and variables ← Actions ← New repository secret، باسم `SHOREBIRD_TOKEN` والقيمة المفتاح. **المفتاح ما يتكتبش في الشات ولا في الريبو.**
 4. شغّل workflow «v2 code push setup (once)» (اتعمل في 2026-12-01، والـ app_id في `v2/app/shorebird.yaml`).
 5. أول بناء بعد كده هيبقى **release** (APK جديد لازم يتثبّت مرة واحدة)، وبعده أي تعديل في الكود بيوصل كباتش صغير.
+
+
+## Older bases (2026-12-03)
+- Base 79 was forced (`tool/native_epoch.txt`) so the downloadable APK carries the trial key. Phones on base 76 would then
+  need the whole APK, so each patch build also patches the releases in `tool/extra_patch_bases.txt` (same native side),
+  and update.json lists them in `shorebird.alsoPatched`; `UpdateInfo.patchesBase` treats them like `patchOf`.
+- Empty `extra_patch_bases.txt` when a real native change makes a new release.
+- Update notes: a commit paragraph starting «للمستخدم:» is what the update screen shows (Arabic); otherwise the first paragraph.

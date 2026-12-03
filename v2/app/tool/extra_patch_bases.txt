@@ -1,0 +1,5 @@
+# Older Shorebird releases still on phones that get the same code patch as the current base.
+# One per line: <base build> <release version>. Only when their native side is the same
+# (base 79 differs from 76 only by tool/native_epoch.txt). Empty this list when a real
+# native change makes a new release: those phones then need the new APK anyway.
+76 2.3.0+76

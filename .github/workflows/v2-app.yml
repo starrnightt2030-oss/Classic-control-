@@ -86,6 +86,23 @@ jobs:
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         run: shorebird patch android --release-version=${{ steps.sb.outputs.release }} --allow-asset-diffs --no-confirm -- --build-number ${{ steps.sb.outputs.base }} --dart-define=APK_BASE=${{ steps.sb.outputs.base }} --dart-define=LICENSE_PUBKEY=${{ secrets.LICENSE_PUBKEY }} --dart-define=LICENSE_WHATSAPP=${{ vars.LICENSE_WHATSAPP }}
+      - name: Shorebird patch for older bases still on phones (tool/extra_patch_bases.txt)
+        id: sbextra
+        if: steps.sb.outputs.mode == 'patch' && steps.sb.outputs.extra != '' && steps.sbpatch.outcome == 'success'
+        continue-on-error: true
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        shell: bash
+        run: |
+          set -e
+          for e in ${{ steps.sb.outputs.extra }}; do
+            b=${e%%:*}; r=${e#*:}
+            echo "patching release $r (base $b)"
+            shorebird patch android --release-version=$r --allow-asset-diffs --no-confirm -- --build-number $b --dart-define=APK_BASE=$b --dart-define=LICENSE_PUBKEY=${{ secrets.LICENSE_PUBKEY }} --dart-define=LICENSE_WHATSAPP=${{ vars.LICENSE_WHATSAPP }}
+          done
+      - name: Older bases not patched — they get the full APK
+        if: steps.sbextra.outcome == 'failure'
+        run: python3 -c "import json;p='shorebird.json';j=json.load(open(p));j.pop('alsoPatched',None);json.dump(j,open(p,'w'))"
       - name: Code push failed, plain APK instead
         if: steps.sb.outputs.mode != 'off' && (steps.sbsetup.outcome != 'success' || steps.sbrel.outcome == 'failure' || steps.sbpatch.outcome == 'failure')
         run: python3 tool/shorebird_plan.py off --out shorebird.json

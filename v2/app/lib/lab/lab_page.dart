@@ -24,6 +24,7 @@ import '../schem/symbols.dart' show kG;
 import '../sim/circuits.dart';
 import 'catalog.dart';
 import 'machine_sprites.dart';
+import 'exam.dart';
 import 'exercise.dart';
 import 'faults.dart';
 import 'model.dart';
@@ -46,7 +47,11 @@ class LabPage extends StatefulWidget {
   /// open the exercise already wired with its solution (from a ready-made schematic):
   /// run it and watch it, then «بدء من جديد» takes the wires off for the student
   final bool wired;
-  const LabPage({super.key, this.demo = 0, this.exercise, this.wired = false});
+
+  /// a troubleshooting exam: the circuit wired, with hidden faults, against the clock
+  final ExamSpec? exam;
+  final String examName;
+  const LabPage({super.key, this.demo = 0, this.exercise, this.wired = false, this.exam, this.examName = ''});
   @override
   State<LabPage> createState() => _LabPageState();
 }
@@ -90,6 +95,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
 
   // faults (free mode)
   FaultSession? fault;
+
+  // troubleshooting exam
+  ExamRun? examRun;
+  Timer? _examTimer;
+  bool get _inExam => examRun != null && !examRun!.finished;
+  bool get _hideLive => _inExam && examRun!.spec.hard;
+  List<FaultSession> get _examFaults => _inExam ? examRun!.faults : const [];
 
   // clip-on parts (overload / aux block): the contactor it would snap onto, where it came from
   Placed? _snapHost;
@@ -170,6 +182,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void dispose() {
     AudioService.instance.stopLoops();
     _ticker.dispose();
+    _examTimer?.cancel();
     _save?.cancel();
     _edgePan?.cancel();
     _hold?.cancel();
@@ -181,13 +194,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   Future<void> _load() async {
     await Sprites.load();
     final prefs = await SharedPreferences.getInstance();
-    final exId = widget.exercise;
+    final exId = widget.exam?.circuitId ?? widget.exercise;
     final c = exId == null ? null : circuitById(exId);
     if (c != null) ex = buildExercise(c);
-    final s = widget.demo > 0 || widget.wired ? null : prefs.getString(_storeKey);
+    final s = widget.demo > 0 || widget.wired || widget.exam != null ? null : prefs.getString(_storeKey);
     LabDoc d;
     try {
-      d = ex != null ? (s == null ? ex!.doc : LabDoc.fromJsonString(s)) : switch (widget.demo) {
+      d = widget.exam != null && c != null ? examDoc(widget.exam!) : ex != null ? (s == null ? ex!.doc : LabDoc.fromJsonString(s)) : switch (widget.demo) {
         1 => dolTemplate(),
         3 => shortDemo(),
         4 => burnDemo(),
@@ -213,6 +226,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       }
       if (widget.demo == 2) setState(() => libOpen = true);
       if (ex != null) setState(() => schemOpen = true);
+      if (widget.exam != null) _startExam();
       if (ex != null && widget.wired) {
         _demoWired = true;
         _addSolution();
@@ -449,6 +463,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   }
 
   bool _editable({bool warn = true}) {
+    if (_inExam) {
+      if (warn) _toast('في الامتحان التعديل ممنوع: شغّل واضغط الضواغط وقِس فقط.');
+      return false;
+    }
     if (!running) return true;
     if (warn) _toast('افصل التغذية أولًا. التعديل على لوحة عليها جهد ممنوع.');
     AudioService.instance.sfx('soft_fail');
@@ -557,6 +575,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _down(PointerDownEvent e) {
     _touch = e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
     final mm = e.localPosition / kPx;
+    // in an exam the panel is read-only: off power only the meter's probes work
+    if (_inExam && !running && (!meter || _termAt(mm) == null)) return;
     if (running) {
       if (meter) {
         final t = _termAt(mm);
@@ -1263,6 +1283,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     }
     final l = doc.toLab();
     fault?.applyTo(l);
+    for (final f in _examFaults) {
+      f.applyTo(l);
+    }
     final n = l.buildNets();
     if (n.same(a, b)) return ('0.0 Ω', 'توصيل: ${_pretty(a)} ↔ ${_pretty(b)}');
     final ia = a.indexOf('.'), ib = b.indexOf('.');
@@ -1736,6 +1759,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     }
     final l = doc.toLab();
     fault?.applyTo(l);
+    for (final f in _examFaults) {
+      f.applyTo(l);
+    }
     AudioService.instance.sfx('mcb_on');
     l.setPower(true);
     _last = Duration.zero;
@@ -1886,6 +1912,12 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     if (l == null) {
       issues = const [];
       _issuesFor = null;
+      return;
+    }
+    if (fault != null || _inExam) {
+      // a hidden fault is for the trainee to find: the wiring checker stays quiet
+      issues = const [];
+      _issuesFor = l.nets;
       return;
     }
     if (!force && identical(l.nets, _issuesFor)) return;
@@ -2692,6 +2724,14 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 _clearWires();
               }),
           ListTile(
+              leading: const Icon(Icons.assignment_turned_in_rounded, color: CC.gold),
+              title: const Text('امتحان الأعطال'),
+              subtitle: const Text('لوحة موصّلة فيها أعطال مخفية ووقت ودرجة من 100، أو امتحان بكود من المدرّب', style: TextStyle(color: CC.muted)),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openExamMenu();
+              }),
+          ListTile(
               leading: const CcIcon(CcIcons.warning, color: CC.gold),
               title: const Text('مولّد الأعطال'),
               subtitle: const Text('عطل مخفي في لوحتك: ابحث عنه بالقياس وأصلحه', style: TextStyle(color: CC.muted)),
@@ -2709,6 +2749,62 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         ]),
       ),
     );
+  }
+
+  // --------------------------------------------------------------- exam
+  void _startExam() {
+    final spec = widget.exam!;
+    if (spec.circuitDef == null) {
+      _toast('هذا الامتحان يحتاج نسخة أحدث من التطبيق.');
+      return;
+    }
+    _demoWired = true; // the trainee's saved lab is left alone
+    tidyWires(doc);
+    final faults = pickFaults(doc, spec.faults, spec.seed);
+    if (faults.isEmpty) {
+      _toast('تعذّر تجهيز أعطال لهذه الدائرة. اختر دائرة أخرى.');
+      return;
+    }
+    setState(() => examRun = ExamRun(spec, widget.examName, faults));
+    _examTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final r = examRun;
+      if (!mounted || r == null || r.finished) return;
+      setState(() => r.seconds++);
+      if (r.left == 0) _finishExam(timeUp: true);
+    });
+    AudioService.instance.sfx('warning_alert');
+    _toast(
+        'بدأ الامتحان: ${faults.length == 1 ? 'عطل واحد مخفي' : '${faults.length} أعطال مخفية'}، والزمن ${spec.minutes} دقيقة. شغّل اللوحة واضغط الضواغط وقِس، ثم حدّد كل عطل من الزر الأصفر بالأعلى.',
+        seconds: 8);
+  }
+
+  void _examPanel() {
+    final r = examRun;
+    if (r == null || r.finished) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => ExamSheet(run: r, doc: doc, onChange: () => setState(() {}), onFinish: () => _finishExam(timeUp: false)),
+    );
+  }
+
+  void _finishExam({required bool timeUp}) {
+    final r = examRun;
+    if (r == null || r.finished) return;
+    _examTimer?.cancel();
+    if (running) _power();
+    setState(() => r.finished = true);
+    r.record(doc);
+    AudioService.instance.sfx(r.score >= 50 ? 'success_fanfare' : 'warning_alert');
+    if (timeUp) Navigator.of(context).popUntil((route) => route is! PopupRoute);
+    showExamResult(context, r, doc, timeUp: timeUp);
+  }
+
+  void _openExamMenu() {
+    showExamMenu(context, onStart: (spec, name) {
+      if (running) _power();
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabPage(exam: spec, examName: name)));
+    });
   }
 
   // --------------------------------------------------------------- faults
@@ -2779,7 +2875,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     child: RepaintBoundary(
                       child: CustomPaint(
                         isComplex: true,
-                        painter: WirePainter(doc: doc, selectedWire: selWire, nets: sim?.nets, still: true),
+                        painter: WirePainter(doc: doc, selectedWire: selWire, nets: _hideLive ? null : sim?.nets, still: true),
                       ),
                     ),
                   ),
@@ -2790,10 +2886,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                       painter: WirePainter(
                         doc: doc,
                         selectedWire: selWire,
-                        nets: sim?.nets,
+                        nets: _hideLive ? null : sim?.nets,
                         phase: _phase,
                         pending: pending,
-                        flows: flows,
+                        flows: _hideLive ? const {} : flows,
                         flash: flash,
                         drag: (_wireFrom != null && _wireTo != null && doc.termPos(_wireFrom!) != null)
                             ? (doc.termPos(_wireFrom!)!, (_wireSnap == null ? null : doc.termPos(_wireSnap!)) ?? _wireTo!, doc.termUp(_wireFrom!))
@@ -2807,7 +2903,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     child: IgnorePointer(
                         child: CustomPaint(
                             painter: TermPainter(doc, pending ?? _wireFrom, !running && !meter, _hiddenTerms(),
-                                probeRed: probeRed, probeBlack: probeBlack, target: _wireSnap, nets: sim?.nets, alarm: _alarmTerms(), phase: _phase)))),
+                                probeRed: probeRed, probeBlack: probeBlack, target: _wireSnap, nets: _hideLive ? null : sim?.nets, alarm: _alarmTerms(), phase: _phase)))),
                 if (!running && selWire != null && selWire! < doc.wires.length && doc.termPos(doc.wires[selWire!].a) != null && doc.termPos(doc.wires[selWire!].b) != null)
                   Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _BendHandles(_routeOf(doc.wires[selWire!]), doc.wires[selWire!].pts.isEmpty ? _curveMid(selWire!) : null)))),
                 if (fx.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: FxPainter(fx, _clock)))),
@@ -3303,6 +3399,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                                 : 'الوهج = عليه جهد بس (أحمر L1 · أصفر L2 · أزرق L3) · الشرطات المتحركة = تيار ماشي فعلًا · اضغط على الكونتاكتور بصباعك لاختبار القدرة')
                             : _wireFrom != null
                                 ? 'اسحب إلى الطرف الآخر ثم اترك…'
+                                : _inExam
+                                    ? 'امتحان: شغّل واضغط الضواغط وقِس، ثم حدّد كل عطل من الزر الأصفر'
                                 : ex != null
                                     ? 'تمرين: وصّل حسب المخطط، ثم افحص التوصيل وشغّل'
                                     : 'اسحب من طرف لطرف للتوصيل · مطوّلًا على المكون لتحريكه',
@@ -3312,6 +3410,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                   ),
                 ),
                 if (running || _tracked.isNotEmpty) _bell(),
+                if (_inExam)
+                  TextButton.icon(
+                    onPressed: _examPanel,
+                    icon: const CcIcon(CcIcons.warning, color: CC.gold, size: 18),
+                    label: Text('${examRun!.leftText} · ${examRun!.found.length}/${examRun!.faults.length}',
+                        style: TextStyle(color: examRun!.left < 60 ? CC.red : CC.gold, fontFamily: CC.mono)),
+                  ),
                 if (fault != null)
                   TextButton.icon(
                     onPressed: _faultPanel,

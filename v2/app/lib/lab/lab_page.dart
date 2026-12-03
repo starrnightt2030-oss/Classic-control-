@@ -577,7 +577,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   }
 
   List<Placed> _drawOrder() {
-    int rank(Placed p) => p.structural ? 0 : (p.def == 'aux' ? 1 : (p.def == 'ol' ? 3 : 2));
+    int rank(Placed p) => p.structural ? 0 : ((p.def == 'aux' || p.def == 'ptimer') ? 1 : (p.def == 'ol' ? 3 : 2));
     final l = [...doc.parts]..sort((a, b) => rank(a).compareTo(rank(b)));
     return l;
   }
@@ -672,7 +672,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       _startPartDrag(p);
       return;
     }
-    if (p != null && (p.id == selPart || !p.structural || p.def == 'din_rail')) {
+    if (p != null && (p.id == selPart || !p.structural || p.def == 'din_rail' || p.def == 'duct')) {
       _hold?.cancel();
       final pointer = e.pointer;
       _hold = Timer(const Duration(milliseconds: 300), () {
@@ -1493,7 +1493,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
       if (q.d.engine != want || q.id == p.id) continue;
       if (doc.parts.any((o) => o.attach == q.id && o.def == p.def && o.id != p.id)) continue;
       // an auxiliary block can go on either flank of the contactor
-      for (final side in p.def == 'aux' ? const ['l', 'r'] : const ['l']) {
+      for (final side in (p.def == 'aux' || p.def == 'ptimer') ? const ['l', 'r'] : const ['l']) {
         final ghost = Placed('${p.id}~', p.def, 0, 0, p: {'side': side});
         placeAttached(ghost, q);
         final dd = (Offset(ghost.x, ghost.y) - Offset(p.x, p.y)).distance;
@@ -2530,7 +2530,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
               Text('العدد المضبوط: ${((p.p['N'] ?? p.d.params['N']) as num).round()} نبضة', style: const TextStyle(color: CC.text2)),
               Slider(min: 1, max: 20, divisions: 19, value: ((p.p['N'] ?? p.d.params['N']) as num).toDouble(), onChanged: (v) => upd('N', v.round())),
             ],
-            if (e == 'timer' || e == 'tsd') ...[
+            if (e == 'timer' || e == 'tsd' || e == 'ptimer') ...[
               const SizedBox(height: 12),
               Text('الزمن: ${((p.p['T'] ?? p.d.params['T']) as num).toStringAsFixed(0)} ثانية', style: const TextStyle(color: CC.text2)),
               Slider(min: 1, max: 30, divisions: 29, value: ((p.p['T'] ?? p.d.params['T']) as num).toDouble(), onChanged: (v) => upd('T', v)),
@@ -3119,6 +3119,14 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     } else {
       children.add(Positioned.fill(child: Image.asset(p.d.info?.asset ?? '', fit: BoxFit.fill, filterQuality: FilterQuality.medium)));
     }
+    if (p.d.engine == 'vm' || p.d.engine == 'am') {
+      // the needle follows the reading (the voltage across it, or its line current)
+      final v = c == null
+          ? 0.0
+          : (p.d.engine == 'vm' ? (sim?.nets?.vAcross('${p.id}.X1', '${p.id}.X2') ?? 0.0) : c.s.current);
+      final max = ((p.p['max'] ?? p.d.params['max']) as num).toDouble();
+      children.add(Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: MeterDialPainter(v, max, p.d.engine == 'vm' ? 'V' : 'A')))));
+    }
     if (c != null) children.addAll(_liveOverlay(p, c));
     if (p.p['burnt'] == true) children.addAll(_burntOverlay(p));
     // id label
@@ -3353,6 +3361,43 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         return [badge(c.s.rst ? 'RESET' : '${c.s.cnt} / $n', c.s.sw ? const Color(0xFF1FA463) : (c.s.cnt > 0 ? CC.amber : const Color(0xFF59657A)))];
       case 'phr':
         return [badge(c.s.on ? 'OK' : 'FAULT', c.s.on ? const Color(0xFF1FA463) : CC.red)];
+      case 'ptimer':
+        final tm = c.num_('T');
+        return [badge(c.s.sw ? 'تم · ${tm.toStringAsFixed(0)} ث' : (c.s.el > 0 ? '${c.s.el.toStringAsFixed(1)} / ${tm.toStringAsFixed(0)} ث' : 'OFF'), c.s.sw ? const Color(0xFF1FA463) : (c.s.el > 0 ? CC.amber : const Color(0xFF59657A)))];
+      case 'vm':
+        final v = sim?.nets?.vAcross('${p.id}.X1', '${p.id}.X2') ?? 0;
+        return [badge('${v.toStringAsFixed(0)} V', v > 1 ? const Color(0xFF1FA463) : const Color(0xFF59657A))];
+      case 'am':
+        return [badge('${c.s.current.toStringAsFixed(1)} A', c.s.current > 0.05 ? const Color(0xFF1FA463) : const Color(0xFF59657A))];
+      case 'kwh':
+        return [badge('${c.s.el.toStringAsFixed(4)} kWh · ${(c.s.current / 1000).toStringAsFixed(2)} kW', c.s.current > 1 ? const Color(0xFF1FA463) : const Color(0xFF59657A))];
+      case 'tower':
+        final n = sim?.nets;
+        final k = sz.width * kPx / 472; // sprite pixels → screen
+        Widget seg(String t, double y0, double y1, Color col) {
+          final on = n != null && n.vAcross('${p.id}.$t', '${p.id}.N') > 150;
+          if (!on) return const SizedBox.shrink();
+          return Positioned(
+            left: 36 * k,
+            width: 400 * k,
+            top: y0 * k,
+            height: (y1 - y0) * k,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6 * k),
+                  gradient: LinearGradient(colors: [col.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0.85), col.withValues(alpha: 0.75)]),
+                  boxShadow: [BoxShadow(color: col.withValues(alpha: 0.9), blurRadius: 60, spreadRadius: 10)],
+                ),
+              ),
+            ),
+          );
+        }
+        return [
+          seg('R', 82, 356, const Color(0xFFFF3B30)),
+          seg('Y', 380, 648, const Color(0xFFFFB020)),
+          seg('G', 676, 944, const Color(0xFF2FE07A)),
+        ];
       case 'mcb1':
       case 'mcb2':
       case 'mcb3':

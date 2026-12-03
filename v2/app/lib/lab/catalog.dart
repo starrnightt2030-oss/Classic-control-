@@ -146,12 +146,13 @@ class LabCategory {
 const kLabCategories = [
   LabCategory('التغذية', 0xFF35E08A, ['supply', 'supply_iso', 'supply1', 'trafo', 'psu']),
   LabCategory('الحماية', 0xFFFF5A64, ['mcb1', 'mcb2', 'mcb3', 'mcb4', 'mpcb', 'rccb', 'fuse']),
-  LabCategory('الكونتاكتورات', 0xFF4FD8FF, ['kc', 'kc_rev', 'aux', 'ol', 'ol_free']),
+  LabCategory('الكونتاكتورات', 0xFF4FD8FF, ['kc', 'kc_rev', 'aux', 'ptimer', 'ol', 'ol_free']),
   LabCategory('المرحلات والمؤقتات', 0xFF3D8BFF, ['relay', 'timer', 'counter', 'tsd', 'phr']),
   LabCategory('الضواغط والإشارة', 0xFFB07CFF, ['pb_green', 'pb_red', 'pb_black', 'estop', 'selector', 'lamp_green', 'lamp_red', 'lamp_amber', 'siren']),
+  LabCategory('القياس والبيان', 0xFF35E08A, ['voltmeter', 'ammeter', 'kwh', 'tower']),
   LabCategory('المحركات', 0xFFC9A27E, ['motor', 'motor_d', 'motor_s', 'motor1']),
   LabCategory('الآلات والحساسات', 0xFF4FD8FF, ['mach_belt', 'mach_fan', 'mach_gate', 'mach_crusher', 'mach_crane', 'mach_oven', 'mach_mixer', 'mach_tank2', 'mach_washer', 'mach_hpress', 'mach_line3', 'mach_sort3', 'mach_pack2', 'mach_cutter', 'mach_punch', 'mach_shutter', 'mach_traffic', 'mach_chem', 'mach_comp', 'mach_parking', 'mach_tunnel', 'mach_bottle3', 'mach_incline', 'mach_cart', 'mach_hoist', 'mach_lift', 'mach_tank', 'mach_sort', 'mach_press', 'mach_fill', 'limit']),
-  LabCategory('التمديدات', 0xFFF5B83D, ['tb', 'din_rail']),
+  LabCategory('التمديدات', 0xFFF5B83D, ['tb', 'din_rail', 'duct']),
 ];
 
 const _contactorTerms = {
@@ -356,6 +357,22 @@ final Map<String, LabPartDef> kLabParts = {
         terms: {'21': '11', '22': '12', '13': '23', '14': '24'}, mount: Mount.free),
     const LabPartDef(key: 'tb', nameAr: 'طرف توصيل', category: 'التمديدات', sprite: 'terminal_block', engine: 'tb', prefix: 'X', terms: {'X1_1': '1', 'X1_2': '2'}),
     const LabPartDef(key: 'din_rail', nameAr: 'قضيب أوميجا 35 ملم', category: 'التمديدات', sprite: 'din_rail', engine: '', prefix: 'R', mount: Mount.free),
+    const LabPartDef(key: 'duct', nameAr: 'مجرى أسلاك 40×60 (ترانكينج)', category: 'التمديدات', sprite: 'wire_duct', engine: '', prefix: 'D', mount: Mount.free),
+    const LabPartDef(
+        key: 'ptimer', nameAr: 'بلوك مؤقت هوائي (تأخير توصيل) يُركَّب على الكونتاكتور', category: 'الكونتاكتورات', sprite: 'pneumatic_timer', engine: 'ptimer', prefix: 'KT',
+        terms: {'55': '55', '56': '56', '67': '67', '68': '68'}, params: {'T': 5.0}, attachTo: 'kc'),
+    const LabPartDef(
+        key: 'voltmeter', nameAr: 'فولتميتر لوحة 0-500 فولت', category: 'القياس والبيان', sprite: 'voltmeter', engine: 'vm', prefix: 'P',
+        params: {'max': 500.0}, mount: Mount.free, extraTerms: {'X1': (26.0, 73.0), 'X2': (49.0, 73.0)}),
+    const LabPartDef(
+        key: 'ammeter', nameAr: 'أميتر لوحة 0-60 أمبير (على التوالي)', category: 'القياس والبيان', sprite: 'ammeter', engine: 'am', prefix: 'P',
+        params: {'max': 60.0}, mount: Mount.free, extraTerms: {'X1': (26.0, 73.0), 'X2': (49.0, 73.0)}),
+    const LabPartDef(
+        key: 'kwh', nameAr: 'عداد كيلووات ساعة وجه واحد', category: 'القياس والبيان', sprite: 'kwh_meter', engine: 'kwh', prefix: 'P',
+        terms: {'1': '1', '3': '3', '4': '4', '6': '6'}),
+    const LabPartDef(
+        key: 'tower', nameAr: 'عمود إشارة ضوئي (أحمر، أصفر، أخضر)', category: 'القياس والبيان', sprite: 'signal_tower', engine: 'tower', prefix: 'H',
+        mount: Mount.free, extraTerms: {'R': (11.0, 186.0), 'Y': (23.0, 186.0), 'G': (35.0, 186.0), 'N': (48.0, 186.0)}),
   ])
     d.key: d
 };
@@ -449,4 +466,4 @@ class MachineGeo {
   }
 }
 
-const kStructural = {'din_rail'};
+const kStructural = {'din_rail', 'duct'};

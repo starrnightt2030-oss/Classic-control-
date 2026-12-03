@@ -238,6 +238,26 @@ final Map<String, CompType> kTypes = {
       key: 'prox', nameAr: 'حساس PNP ثلاثي الأسلاك', w: 60, h: 80,
       terms: (_) => _t(const [Term('BN', 0, 0, 't'), Term('BU', 0, 0, 'b'), Term('BK', 0, 0, 'b')]),
       links: (c) => c.s.act ? [['BN', 'BK']] : []),
+  // pneumatic on-delay block clipped on a contactor: T s after the contactor pulls in
+  // 55-56 opens and 67-68 closes; both go back at once when the contactor drops
+  'ptimer': CompType(
+      key: 'ptimer', nameAr: 'بلوك مؤقت هوائي', w: 80, h: 60,
+      terms: (_) => _t(const [Term('55', 0, 0, 't'), Term('67', 0, 0, 't'), Term('56', 0, 0, 'b'), Term('68', 0, 0, 'b')]),
+      links: (c) => c.s.sw ? [['67', '68']] : [['55', '56']]),
+  // panel voltmeter: reads the voltage across X1-X2, takes no current
+  'vm': CompType(key: 'vm', nameAr: 'فولتميتر', w: 80, h: 80, terms: (_) => _t(const [Term('X1', 0, 0, 'b'), Term('X2', 0, 0, 'b')])),
+  // panel ammeter: in series (no resistance between X1 and X2); across a supply it is a short
+  'am': CompType(
+      key: 'am', nameAr: 'أميتر', w: 80, h: 80, terms: (_) => _t(const [Term('X1', 0, 0, 'b'), Term('X2', 0, 0, 'b')]), links: (_) => [['X1', 'X2']]),
+  // single-phase energy meter: L 1→3, N 4→6
+  'kwh': CompType(
+      key: 'kwh', nameAr: 'عداد كيلووات ساعة', w: 80, h: 120,
+      terms: (_) => _t(const [Term('1', 0, 0, 't'), Term('4', 0, 0, 't'), Term('3', 0, 0, 'b'), Term('6', 0, 0, 'b')]),
+      links: (_) => [['1', '3'], ['4', '6']]),
+  // signal tower: red, amber, green lamps from R / Y / G to the common N
+  'tower': CompType(
+      key: 'tower', nameAr: 'عمود إشارة ضوئي', w: 60, h: 190,
+      terms: (_) => _t(const [Term('R', 0, 0, 'b'), Term('Y', 0, 0, 'b'), Term('G', 0, 0, 'b'), Term('N', 0, 0, 'b')])),
   'tb': CompType(
       key: 'tb', nameAr: 'طرف توصيل', w: 20, h: 60,
       terms: (_) => _t(const [Term('1', 0, 0, 't'), Term('2', 0, 0, 'b')]),
@@ -307,6 +327,12 @@ class Comp {
         this.p['set'] ??= 8.5;
       case 'tsd':
         this.p['T'] ??= 5.0;
+      case 'ptimer':
+        this.p['T'] ??= 5.0;
+      case 'vm':
+        this.p['max'] ??= 500.0;
+      case 'am':
+        this.p['max'] ??= 60.0;
       case 'timer':
         this.p['mode'] ??= 'on';
         this.p['T'] ??= 3.0;
@@ -1088,7 +1114,27 @@ class Lab {
   bool tick(double dt) {
     t += dt;
     var dirty = false;
+    for (final a in comps) {
+      if (a.type == 'am' || a.type == 'kwh') a.s.current = 0;
+    }
     for (final c in comps) {
+      if (c.type == 'ptimer') {
+        final host = c.attach == null ? null : byId(c.attach!);
+        if (host != null && host.s.on && !host.s.dead) {
+          if (!c.s.sw) {
+            c.s.el += dt;
+            if (c.s.el >= c.num_('T')) {
+              c.s.sw = true;
+              dirty = true;
+              emit(SimEvent('tsw', c.id));
+            }
+          }
+        } else if (c.s.sw || c.s.el > 0) {
+          if (c.s.sw) dirty = true;
+          c.s.sw = false;
+          c.s.el = 0;
+        }
+      }
       if (c.type == 'timer') {
         final tm = c.num_('T');
         if (c.p['mode'] == 'on') {
@@ -1244,6 +1290,18 @@ class Lab {
     }
     if (s.load && (s.mode == 'delta' || s.mode == 'star' || s.mode == 'run')) i *= 2.2;
     s.current = i;
+    // an ammeter in this motor's line reads its current; an energy meter feeding it counts
+    final nn = nets;
+    if (nn != null && i > 0) {
+      for (final a in comps) {
+        if (a.type == 'am' && ['X1', 'X2'].any((x) => ['U1', 'V1', 'W1'].any((u) => nn.same('${a.id}.$x', '${c.id}.$u')))) a.s.current = i;
+        if (a.type == 'kwh' && ['U1', 'V1', 'W1'].any((u) => nn.same('${a.id}.3', '${c.id}.$u'))) {
+          final w = (c.type == 'motor1' ? 230.0 : 400.0 * 1.732) * i * 0.85;
+          a.s.current += w; // watts now
+          a.s.el += w * dt / 3600000; // kWh
+        }
+      }
+    }
     s.ang = (s.ang + s.spd * (s.dir == 0 ? 1 : s.dir) * dt * 900) % 360;
     final n = nets;
     Comp? ol;

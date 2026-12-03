@@ -122,6 +122,26 @@ class LabDoc {
     ];
   }
 
+  /// ids of the parts mounted on [rail]: DIN parts whose centre line sits on it, plus the
+  /// blocks clipped onto them and the partners of a mechanical interlock
+  Set<String> railLoad(Placed rail) {
+    final cy = rail.y + rail.size.height / 2;
+    final out = <String>{};
+    for (final c in parts) {
+      if (c.structural || c.attach != null || c.d.mount != Mount.din) continue;
+      if ((c.y + c.size.height / 2 - cy).abs() > 3) continue;
+      if (c.x + c.size.width <= rail.x || c.x >= rail.x + rail.len) continue;
+      out.add(c.id);
+    }
+    for (final m in mech) {
+      if (out.contains(m[0]) || out.contains(m[1])) out.addAll(m);
+    }
+    for (final c in parts) {
+      if (c.attach != null && out.contains(c.attach)) out.add(c.id);
+    }
+    return out;
+  }
+
   Placed? byId(String id) {
     for (final p in parts) {
       if (p.id == id) return p;

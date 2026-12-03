@@ -624,7 +624,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     // a short touch leaves the part alone (the finger was after a terminal): only
     // holding it still picks it up
     final p = _partAt(mm);
-    if (p != null && (p.id == selPart || !p.structural)) {
+    if (p != null && (p.id == selPart || !p.structural || p.def == 'din_rail')) {
       _hold?.cancel();
       final pointer = e.pointer;
       _hold = Timer(const Duration(milliseconds: 420), () {
@@ -865,12 +865,32 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     setState(() => dragId = root.id);
     _partStart = Offset(root.x, root.y);
     final partners = {for (final m in doc.mech) if (m.contains(root.id)) m[0] == root.id ? m[1] : m[0]};
+    // a DIN rail carries every part snapped onto it (and what is clipped onto those)
+    final onRail = root.def == 'din_rail' ? doc.railLoad(root) : <String>{};
     _childStart
       ..clear()
       ..addEntries([
         for (final c in doc.parts)
-          if (c.attach == root.id || partners.contains(c.id) || (c.attach != null && partners.contains(c.attach))) MapEntry(c.id, Offset(c.x, c.y))
+          if (c.attach == root.id || partners.contains(c.id) || (c.attach != null && partners.contains(c.attach)) || onRail.contains(c.id))
+            MapEntry(c.id, Offset(c.x, c.y))
       ]);
+  }
+
+  /// a rail with its load: does any carried part land on a part that stayed behind,
+  /// or leave the plate?
+  bool _railLoadCollides(Placed rail) {
+    final moved = {rail.id, ..._childStart.keys};
+    for (final id in _childStart.keys) {
+      final c = doc.byId(id);
+      if (c == null || c.structural) continue;
+      final r = c.rect.deflate(0.8);
+      if (!doc.plateRect.inflate(0.01).contains(r.topLeft) || !doc.plateRect.inflate(0.01).contains(r.bottomRight)) return true;
+      for (final q in doc.parts) {
+        if (moved.contains(q.id) || q.structural) continue;
+        if (r.overlaps(q.rect.deflate(0.8))) return true;
+      }
+    }
+    return false;
   }
 
   /// put a half-moved part back and drop a half-drawn wire (a second finger came down)
@@ -964,7 +984,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     }
     _carryBends(step);
     _snapHost = _clipHost(p);
-    _blocked = _snapHost == null && _collides(p);
+    _blocked = _snapHost == null && (_collides(p) || (p.def == 'din_rail' && _railLoadCollides(p)));
     setState(() {});
   }
 
@@ -1547,15 +1567,15 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final sx = p.x.roundToDouble() - p.x, sy = p.y.roundToDouble() - p.y;
     p.x += sx;
     p.y += sy;
-    for (final c in doc.parts.where((c) => c.attach == p.id)) {
+    for (final c in doc.parts.where((c) => c.attach == p.id || _childStart.containsKey(c.id))) {
       c.x += sx;
       c.y += sy;
     }
-    if (_collides(p)) {
+    if (_collides(p) || (p.def == 'din_rail' && _railLoadCollides(p))) {
       final dx = _partStart!.dx - p.x, dy = _partStart!.dy - p.y;
       p.x += dx;
       p.y += dy;
-      for (final c in doc.parts.where((c) => c.attach == p.id)) {
+      for (final c in doc.parts.where((c) => c.attach == p.id || _childStart.containsKey(c.id))) {
         final s = _childStart[c.id];
         if (s != null) {
           c.x = s.dx;

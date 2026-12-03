@@ -69,4 +69,20 @@ void main() {
     expect(back.plateW, d.plateW);
     expect(back.plateH, d.plateH);
   });
+
+  test('a DIN rail carries the parts snapped onto it, their clip-ons and interlock partners', () {
+    final d = LabDoc();
+    final r1 = Placed('R1', 'din_rail', 20, 100, p: {'len': 300.0}), r2 = Placed('R2', 'din_rail', 20, 300, p: {'len': 300.0});
+    Placed on(String id, String def, double x, Placed rail) {
+      final p = Placed(id, def, x, 0);
+      p.y = rail.y + rail.size.height / 2 - p.size.height / 2;
+      return p;
+    }
+    final k1 = on('K1', 'kc', 60, r1), k2 = on('K2', 'kc', 120, r1), q2 = on('Q2', 'mcb3', 60, r2);
+    final aux = Placed('K3', 'aux', 0, 0, attach: 'K1'), m = Placed('M1', 'motor', 400, 40);
+    d.parts.addAll([r1, r2, k1, k2, q2, aux, m]);
+    d.mech.add(['K1', 'K2']);
+    expect(d.railLoad(r1), {'K1', 'K2', 'K3'});
+    expect(d.railLoad(r2), {'Q2'});
+  });
 }

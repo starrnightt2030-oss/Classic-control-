@@ -1,0 +1,4 @@
+# Bump this number to force a full Shorebird release (a new base APK) instead of a code patch.
+# 1: 2026-12-03 — the trial key must be inside the APK people download, not only in a patch,
+#    because a fresh install applies a patch only after its second start.
+1

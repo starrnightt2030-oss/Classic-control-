@@ -31,6 +31,56 @@ const kFaultKinds = [
 
 FaultKind faultKind(String k) => kFaultKinds.firstWhere((f) => f.key == k);
 
+/// every fault the generator can put into [doc], in a stable order
+List<FaultSession> faultCandidates(LabDoc doc) {
+  final cands = <FaultSession>[];
+  for (var i = 0; i < doc.wires.length; i++) {
+    final w = doc.wires[i];
+    if (w.color == 'ge') continue;
+    cands.add(FaultSession('wire', wireIndex: i, wireKey: '${w.a}|${w.b}'));
+  }
+  for (final p in doc.parts) {
+    final id = p.id, e = p.d.engine;
+    if (e == 'kc' || e == 'relay') {
+      cands.add(FaultSession('coil_open', partId: id));
+      cands.add(FaultSession('weld', partId: id));
+    }
+    if (e == 'kc' || e == 'mcb3') cands.add(FaultSession('open_pole', partId: id));
+    if (e == 'ol' || e == 'pb_nc' || e == 'estop') cands.add(FaultSession('nc_open', partId: id));
+    if (e == 'pb_no' || e == 'aux') cands.add(FaultSession('no_close', partId: id));
+    if (e == 'lamp') cands.add(FaultSession('lamp_dead', partId: id));
+    if (e == 'sup') cands.add(FaultSession('phase_loss', partId: id));
+    if (e == 'ol' || e == 'mpcb') cands.add(FaultSession('ol_set', partId: id));
+  }
+  return cands;
+}
+
+/// where a fault of [kind] can be, for the answer list: (value, label)
+List<(String, String)> faultTargets(LabDoc d, String? kind) {
+  if (kind == null) return const [];
+  if (kind == 'wire') {
+    final nums = d.netNumbers();
+    return [
+      for (final w in d.wires)
+        if (w.color != 'ge') ('${w.a}|${w.b}', 'سلك ${nums[w.a]} : ${w.a} ↔ ${w.b}'),
+    ];
+  }
+  bool fits(String e) => switch (kind) {
+        'coil_open' || 'weld' => e == 'kc' || e == 'relay',
+        'open_pole' => e == 'kc' || e == 'mcb3',
+        'nc_open' => e == 'ol' || e == 'pb_nc' || e == 'estop',
+        'no_close' => e == 'pb_no' || e == 'aux',
+        'lamp_dead' => e == 'lamp',
+        'phase_loss' => e == 'sup',
+        'ol_set' => e == 'ol' || e == 'mpcb',
+        _ => false,
+      };
+  return [
+    for (final p in d.parts)
+      if (fits(p.d.engine)) (p.id, '${p.id} · ${p.d.nameAr}'),
+  ];
+}
+
 class FaultSession {
   final String kind;
   final String? partId;
@@ -44,28 +94,10 @@ class FaultSession {
   FaultSession(this.kind, {this.partId, this.wireIndex, this.wireKey, this.oldSet});
 
   static FaultSession? create(LabDoc doc) {
-    final r = math.Random();
-    final cands = <FaultSession>[];
-    final engineOf = {for (final p in doc.parts) p.id: p.d.engine};
-    for (var i = 0; i < doc.wires.length; i++) {
-      final w = doc.wires[i];
-      if (w.color == 'ge') continue;
-      cands.add(FaultSession('wire', wireIndex: i, wireKey: '${w.a}|${w.b}'));
-    }
-    engineOf.forEach((id, e) {
-      if (e == 'kc' || e == 'relay') {
-        cands.add(FaultSession('coil_open', partId: id));
-        cands.add(FaultSession('weld', partId: id));
-      }
-      if (e == 'kc' || e == 'mcb3') cands.add(FaultSession('open_pole', partId: id));
-      if (e == 'ol' || e == 'pb_nc' || e == 'estop') cands.add(FaultSession('nc_open', partId: id));
-      if (e == 'pb_no' || e == 'aux') cands.add(FaultSession('no_close', partId: id));
-      if (e == 'lamp') cands.add(FaultSession('lamp_dead', partId: id));
-      if (e == 'sup') cands.add(FaultSession('phase_loss', partId: id));
-      if (e == 'ol' || e == 'mpcb') cands.add(FaultSession('ol_set', partId: id));
-    });
-    if (cands.length < 3 || !engineOf.containsValue('sup')) return null;
-    return cands[r.nextInt(cands.length)];
+    final cands = faultCandidates(doc);
+    final engines = {for (final p in doc.parts) p.d.engine};
+    if (cands.length < 3 || !engines.contains('sup')) return null;
+    return cands[math.Random().nextInt(cands.length)];
   }
 
   /// inject into a freshly built simulation
@@ -144,31 +176,7 @@ class _FaultSheetState extends State<FaultSheet> {
 
   FaultSession get f => widget.session;
 
-  List<(String, String)> _targets() {
-    final d = widget.doc;
-    if (kind == null) return const [];
-    if (kind == 'wire') {
-      final nums = d.netNumbers();
-      return [
-        for (final w in d.wires)
-          if (w.color != 'ge') ('${w.a}|${w.b}', 'سلك ${nums[w.a]} : ${w.a} ↔ ${w.b}'),
-      ];
-    }
-    bool fits(String e) => switch (kind) {
-          'coil_open' || 'weld' => e == 'kc' || e == 'relay',
-          'open_pole' => e == 'kc' || e == 'mcb3',
-          'nc_open' => e == 'ol' || e == 'pb_nc' || e == 'estop',
-          'no_close' => e == 'pb_no' || e == 'aux',
-          'lamp_dead' => e == 'lamp',
-          'phase_loss' => e == 'sup',
-          'ol_set' => e == 'ol' || e == 'mpcb',
-          _ => false,
-        };
-    return [
-      for (final p in d.parts)
-        if (fits(p.d.engine)) (p.id, '${p.id} · ${p.d.nameAr}'),
-    ];
-  }
+  List<(String, String)> _targets() => faultTargets(widget.doc, kind);
 
   void _submit() async {
     if (kind == null || target == null) return;

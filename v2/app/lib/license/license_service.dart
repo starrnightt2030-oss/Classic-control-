@@ -3,6 +3,7 @@
 // key the build carries (--dart-define=LICENSE_PUBKEY, from a GitHub secret). A build
 // without that key has no lock (development builds and tests).
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -24,6 +25,48 @@ class LicenseService extends ChangeNotifier {
   static final configUrl = Uri.parse('https://github.com/${UpdateService.repo}/releases/download/license-config/license_config.json');
 
   final List<int>? publicKey = _pubText.isEmpty ? null : parsePublicKey(_pubText);
+
+  /// the website's trial key (public half). It is trusted ONLY for trial codes of at most
+  /// [trialMaxDays] days, so whoever holds its private half can never make a paid licence.
+  static const _trialPubText = String.fromEnvironment('LICENSE_TRIAL_PUBKEY', defaultValue: '+fyNknztPbaGN6ZUgC9JllKsQ1OgtJyeQ0RKw4aBR90=');
+  static const trialMaxDays = 5;
+  static final siteUrl = Uri.parse('https://control-academy.pages.dev');
+  final List<int>? trialKey = parsePublicKey(_trialPubText);
+
+  /// a pasted code, checked against the licence key, or against the trial key for short trials
+  Future<LicenseCode?> verifyCode(String text) => verifyWith(text, publicKey, trialKey);
+
+  static Future<LicenseCode?> verifyWith(String text, List<int>? licenceKey, List<int>? trialKey) async {
+    if (licenceKey != null) {
+      final c = await LicenseCode.verify(text, licenceKey);
+      if (c != null) return c;
+    }
+    if (trialKey == null) return null;
+    final t = await LicenseCode.verify(text, trialKey);
+    if (t == null || !t.trial || t.plan != Plan.trial || t.expiry == null) return null;
+    if (t.expiry!.difference(t.issued) > const Duration(days: trialMaxDays, minutes: 5)) return null;
+    return t;
+  }
+
+  /// asks the website for this device's free trial code and activates it.
+  /// null when it worked, else the reason in Arabic
+  Future<String?> requestTrial() async {
+    if (!enabled) return null;
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+      final req = await client.postUrl(siteUrl.resolve('/api/trial'));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'device': deviceText}));
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      final text = await res.transform(utf8.decoder).join();
+      client.close();
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      if (j['ok'] != true) return (j['message'] as String?) ?? 'تعذّر الحصول على كود التجربة.';
+      return activate(j['code'] as String);
+    } catch (_) {
+      return 'تعذّر الاتصال بالموقع. تحقق من الإنترنت، أو اطلب الكود عبر واتساب.';
+    }
+  }
 
   /// a build with a public key is locked until a valid code is entered
   bool get enabled => publicKey != null;
@@ -59,7 +102,7 @@ class LicenseService extends ChangeNotifier {
     if (cfgText != null) config = await LicenseConfig.verify(cfgText, publicKey!) ?? config;
     final saved = p.getString('cc.lic.code');
     if (saved != null) {
-      final c = await LicenseCode.verify(saved, publicKey!);
+      final c = await verifyCode(saved);
       if (c != null && c.forDevice(device)) code = c;
     }
     final m1 = p.getInt('cc.lic.seen');
@@ -95,7 +138,7 @@ class LicenseService extends ChangeNotifier {
   /// checks a pasted code: null when it worked, else the reason in Arabic
   Future<String?> activate(String text) async {
     if (!enabled) return null;
-    final c = await LicenseCode.verify(text, publicKey!);
+    final c = await verifyCode(text);
     if (c == null) return 'الكود غير صحيح. انسخ الكود كما وصلك كاملًا ثم الصقه هنا.';
     if (!c.forDevice(device)) return 'هذا الكود لجهاز آخر (${c.deviceText}). رقم جهازك هو $deviceText.';
     final t = now();

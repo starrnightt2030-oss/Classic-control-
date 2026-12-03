@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/audio_service.dart';
+import '../services/progress.dart';
 import '../sim/check.dart';
 import '../sim/engine.dart';
 import '../sim/plant.dart';
@@ -70,6 +71,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   // exercise mode
   LabExercise? ex;
   bool _demoWired = false;
+  /// the solution was shown in this attempt: finishing it does not count on the path
+  bool _usedSolution = false;
   bool schemOpen = false;
   final Set<int> tasksDone = {};
 
@@ -284,8 +287,18 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         tasksDone.add(i);
         AudioService.instance.sfx(i == tasks.length - 1 ? 'success_fanfare' : 'success_chime');
         _toast(i == tasks.length - 1 ? 'ممتاز! أنهيت كل مهام التمرين.' : 'أحسنت: ${tasks[i].text}');
+        if (i == tasks.length - 1) _finishExercise(e.circuit.id);
       }
     }
+  }
+
+  /// counts on the certificate path when wired by hand, without the solution
+  Future<void> _finishExercise(String id) async {
+    if (_usedSolution || _demoWired || widget.custom != null || widget.exam != null) {
+      _toast('ممتاز! لكن التمرين لا يُحسب في مسار الشهادة لأن الحل كان معروضًا. ابدأ من جديد ووصّله بنفسك.', seconds: 6);
+      return;
+    }
+    if (await Progress.instance.finish(id)) _toast('ممتاز! أنهيت كل مهام التمرين، وأُضيف إلى مسار الشهادة ✓', seconds: 5);
   }
 
   void _checkWiring() {
@@ -349,6 +362,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _showSolution() {
     final e = ex;
     if (e == null || !_editable()) return;
+    _usedSolution = true;
     _snapshot();
     _addSolution();
     _toast('هذا هو التوصيل الصحيح. جرّب أن تمسحه وتوصّله بنفسك.');
@@ -359,6 +373,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final e = ex;
     if (e == null || !_editable()) return;
     _demoWired = false;
+    _usedSolution = false;
     _snapshot();
     doc = buildExercise(e.circuit).doc;
     _tracked.clear();

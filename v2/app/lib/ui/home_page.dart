@@ -7,6 +7,7 @@ import '../schem/ready_page.dart';
 import '../quiz/quiz_page.dart';
 import 'icons.dart';
 import 'library_page.dart';
+import 'path_page.dart';
 import 'section_pages.dart';
 import 'sim_pages.dart';
 import '../lab/lab_page.dart';
@@ -47,6 +48,8 @@ class _HomePageState extends State<HomePage> {
             CcIcons.bolt, CC.green, (_) => const CircuitListPage()),
         _Section('assets/images/cards/lines.webp', 'خطوط الإنتاج', '15 مشروع من المصانع: سير، بوابة، مكبس، أسانسير... ماكينة مجسمة جنب اللوحة، توصّلها بإيدك وتشغّلها',
             CcIcons.bolt, CC.cyan, (_) => const LinesPage()),
+        _Section('assets/images/cards/diagrams.webp', 'مسار الشهادة', '6 مستويات من الأساسيات حتى ستار دلتا وامتحان الأعطال، كل مستوى يفتح الذي بعده، وفي النهاية شهادة PDF باسمك',
+            CcIcons.quiz, CC.gold, (_) => const SectionScaffold(title: 'مسار الشهادة', child: PathPage())),
         _Section('assets/images/cards/lab.webp', 'معمل اللوحة', 'ورقة عمل فارغة: أدخل المكونات الحقيقية من المكتبة، ووصّل كل سلك بيدك، وشغّل. الخطأ يعطي شرارة أو يحرق المكوّن',
             CcIcons.lab, CC.cyan, (_) => const LabPage()),
         _Section('assets/images/cards/diagrams.webp', 'محاكي الدوائر الخطية', 'ارسم الدائرة برموز IEC من المكتبة ووصّلها وحاكِها، ثم اطبعها PDF مع قائمة المكونات',

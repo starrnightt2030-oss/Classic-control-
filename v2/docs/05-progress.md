@@ -9,6 +9,10 @@
 - **38 مؤثر صوتي** (نسخة أولية متركبة) في `assets/audio/sfx/`.
 - صور مجمّعة ومفكوكة بالأسماء عربي وإنجليزي في `assets/renders/`، وصورة لوحة بادئ حركة كاملة: `panel_dol_showcase.jpg`.
 
+## الموقع (2026-12-03)
+- موقع Control Academy بتصميم داكن مضيء في `v2/site/`، ينتشر تلقائيًا على Cloudflare Pages (`control-academy.pages.dev`). التفاصيل في [`09-website.md`](09-website.md).
+- لسه: سر `CLOUDFLARE_API_TOKEN` في GitHub، وخادم كود التجربة.
+
 ## مكتبة المكونات
 | المجموعة | النماذج (GLB) | تفكيك وأسماء | الشرح | الكود |
 |---|---|---|---|---|

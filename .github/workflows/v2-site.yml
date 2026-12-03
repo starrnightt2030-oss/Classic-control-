@@ -1,0 +1,26 @@
+name: v2 website (Cloudflare Pages)
+on:
+  push:
+    paths: ['v2/site/**', '.github/workflows/v2-site.yml']
+  workflow_dispatch:
+env:
+  CLOUDFLARE_ACCOUNT_ID: 3cc045a1b530359db11dcc603ec49304
+  PROJECT: control-academy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check token
+        id: tok
+        env: { T: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+        run: |
+          if [ -z "$T" ]; then echo "::warning::CLOUDFLARE_API_TOKEN secret is missing — skipping deploy"; echo "ok=0" >> $GITHUB_OUTPUT; else echo "ok=1" >> $GITHUB_OUTPUT; fi
+      - name: Create Pages project (first time only)
+        if: steps.tok.outputs.ok == '1'
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+        run: npx -y wrangler@3 pages project create "$PROJECT" --production-branch=main || true
+      - name: Deploy
+        if: steps.tok.outputs.ok == '1'
+        env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+        run: npx -y wrangler@3 pages deploy v2/site --project-name="$PROJECT" --branch=main --commit-dirty=true

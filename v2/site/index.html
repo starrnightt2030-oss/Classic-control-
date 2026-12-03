@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control Academy — أكاديمية التحكم الكهربائي</title>
+<meta name="description" content="معمل افتراضي لتعلّم وتصميم ومحاكاة دوائر التحكم الآلي للمحركات الكهربائية — ويندوز وأندرويد.">
+<meta property="og:title" content="Control Academy — أكاديمية التحكم الكهربائي">
+<meta property="og:description" content="صمّم دوائر القوى والتحكم وشغّلها في معمل لوحات افتراضي. جرّبه مجانًا 5 أيام.">
+<meta property="og:image" content="img/lab_run.webp">
+<link rel="icon" href="img/logo.webp">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700;800&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Exo+2:ital,wght@0,600;0,700;1,800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#040A18}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{text-wrap:balance}
+.glass{background:rgba(11,24,52,.72);border:1px solid rgba(56,189,248,.22);border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 24px 60px -28px rgba(0,0,0,.8)}
+.tile{transition:border-color .2s,transform .2s,box-shadow .2s}.tile:hover{border-color:rgba(34,211,238,.6);transform:translateY(-3px);box-shadow:0 0 0 1px rgba(34,211,238,.25),0 18px 40px -18px rgba(34,211,238,.35)}
+.obtn{transition:filter .2s,transform .2s}.obtn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.cbtn:hover{background:rgba(34,211,238,.12)!important}
+.nav a:hover{color:#fff}
+.ic{filter:drop-shadow(0 0 8px rgba(34,211,238,.55))}
+@media (max-width:900px){.hide-sm{display:none!important}.h1{font-size:46px!important}.h2{font-size:24px!important}.pad{padding-left:18px!important;padding-right:18px!important}}
+</style>
+
+<style>[hidden]{display:none!important}html{scroll-behavior:smooth}</style>
+</head>
+<body>
+<div dir="rtl" style="font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;color:#B9C6DE;background:#040A18;position:relative;overflow:hidden">
+<div aria-hidden="true" style="position:absolute;inset:0;background:radial-gradient(900px 520px at 28% 14%,rgba(14,116,190,.32),transparent 62%),radial-gradient(700px 420px at 85% 26%,rgba(34,211,238,.10),transparent 60%),radial-gradient(800px 500px at 50% 95%,rgba(255,140,0,.07),transparent 60%)"></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background-image:linear-gradient(rgba(56,189,248,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(#000 0,transparent 55%);-webkit-mask-image:linear-gradient(#000 0,transparent 55%)"></div>
+
+<!-- NAV -->
+<header class="pad" style="position:relative;z-index:3;border-bottom:1px solid rgba(56,189,248,.14);background:rgba(4,10,24,.6)">
+<div style="max-width:1320px;margin:0 auto;padding:14px 28px;display:flex;align-items:center;gap:26px">
+<a href="#top" dir="ltr" style="display:flex;align-items:center;gap:12px">
+<img src="img/logo.webp" alt="Control Academy" style="width:46px;height:46px;border-radius:12px;box-shadow:0 0 18px rgba(34,211,238,.35)">
+<span style="display:flex;flex-direction:column;line-height:1.15"><span style="font-family:'Exo 2',sans-serif;font-style:italic;font-weight:800;font-size:24px;color:#fff">Control <span style="color:#22D3EE">Academy</span></span><span style="font-family:'Exo 2',sans-serif;font-weight:600;font-size:12.5px;color:#9FB3CF">Electrical Control Circuit Simulator</span></span>
+</a>
+<nav class="nav hide-sm" style="display:flex;gap:26px;font-size:15.5px;font-weight:500;margin-inline-start:auto">
+<a href="#top" style="color:#22D3EE;font-weight:700;padding-bottom:6px;border-bottom:2px solid #22D3EE">الرئيسية</a>
+<a href="#features">مميزات التطبيق</a>
+<a href="#showcase">من داخل التطبيق</a>
+<a href="#pricing">الأسعار</a>
+<a href="#download">التحميل</a>
+<a href="#trial">طلب كود التجربة</a>
+<a href="https://wa.me/201552225105">الدعم</a>
+</nav>
+</div>
+</header>
+
+<!-- HERO -->
+<section id="top" class="pad" style="position:relative;z-index:2;max-width:1320px;margin:0 auto;padding:54px 28px 30px">
+<div style="display:flex;flex-wrap:wrap;gap:40px;align-items:center">
+<div style="flex:1 1 520px;min-width:0;position:relative">
+<span style="display:inline-block;background:linear-gradient(90deg,#22D3EE,#38BDF8);color:#04202B;font-family:Alexandria,sans-serif;font-weight:700;font-size:15px;padding:7px 18px;border-radius:8px">الجيل الجديد من محاكاة التحكم الكهربائي</span>
+<h1 class="h1" dir="ltr" style="font-family:'Exo 2',sans-serif;font-style:italic;font-weight:800;font-size:76px;line-height:1.05;color:#fff;margin:22px 0 10px;text-align:right;text-shadow:0 0 30px rgba(34,211,238,.25)">Control <span style="color:#22D3EE">Academy</span></h1>
+<div aria-hidden="true" style="height:4px;width:240px;margin-bottom:20px;background:linear-gradient(270deg,#FF9F1C,rgba(255,159,28,0));border-radius:4px"></div>
+<p style="font-family:Alexandria,sans-serif;font-weight:600;font-size:25px;line-height:1.6;color:#E6EEF9;margin:0 0 4px">معملك الافتراضي المتكامل لتعلّم وتصميم ومحاكاة</p>
+<p style="font-family:Alexandria,sans-serif;font-weight:700;font-size:27px;line-height:1.5;color:#FFB020;margin:0 0 28px">دوائر التحكم الآلي للمحركات الكهربائية</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:12px;margin-bottom:28px">
+<div class="glass tile" style="padding:18px 12px;text-align:center"><svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h4M7 12h10M7 16h6M15 8h2"/></svg><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15px;margin-top:10px">تصميم احترافي</div><div style="font-size:13px;margin-top:2px">لدوائر القوى والتحكم</div></div>
+<div class="glass tile" style="padding:18px 12px;text-align:center"><svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15px;margin-top:10px">محاكاة واقعية</div><div style="font-size:13px;margin-top:2px">جهد وتيار مرئيان</div></div>
+<div class="glass tile" style="padding:18px 12px;text-align:center"><svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15px;margin-top:10px">مكتبة شاملة</div><div style="font-size:13px;margin-top:2px">+75 مكونًا مجسّمًا</div></div>
+<div class="glass tile" style="padding:18px 12px;text-align:center"><svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15px;margin-top:10px">تعلّم تطبيقي</div><div style="font-size:13px;margin-top:2px">بشرح صوتي وأمثلة</div></div>
+</div>
+<div style="display:flex;gap:14px;flex-wrap:wrap">
+<a class="obtn" href="#download" style="display:inline-flex;align-items:center;gap:12px;background:linear-gradient(180deg,#FFB020,#FF8A00);color:#1C0E00;font-family:Alexandria,sans-serif;font-weight:700;font-size:18px;padding:16px 30px;border-radius:12px;box-shadow:0 10px 30px -8px rgba(255,138,0,.65)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>تحميل التطبيق</a>
+<a class="cbtn" href="#trial" style="display:inline-flex;align-items:center;gap:12px;border:1.5px solid #22D3EE;color:#E6FBFF;font-family:Alexandria,sans-serif;font-weight:600;font-size:18px;padding:15px 28px;border-radius:12px;box-shadow:0 0 22px -6px rgba(34,211,238,.6),inset 0 0 18px -8px rgba(34,211,238,.6)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3"/></svg>اطلب كود التجربة المجانية</a>
+</div>
+<div style="display:flex;align-items:center;gap:18px;margin-top:22px;font-size:14px;color:#9FB3CF">
+<span>متاح على:</span>
+<span style="display:inline-flex;align-items:center;gap:6px;color:#E6EEF9"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#38BDF8" d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>ويندوز</span>
+<span aria-hidden="true" style="width:1px;height:16px;background:rgba(185,198,222,.3)"></span>
+<span style="display:inline-flex;align-items:center;gap:6px;color:#E6EEF9"><svg width="18" height="18" viewBox="0 0 24 24" fill="#3FE08E" aria-hidden="true"><path d="M6 9h12v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM7.5 4.5A5.5 5.5 0 0 0 6 8h12a5.5 5.5 0 0 0-1.5-3.5l1.2-1.7-.8-.5-1.3 1.9A6.5 6.5 0 0 0 12 3.5a6.5 6.5 0 0 0-3.6.7L7.1 2.3l-.8.5z"/></svg>أندرويد</span>
+</div>
+</div>
+<div style="flex:1 1 560px;min-width:0;position:relative;padding:20px 0 40px">
+<img class="hide-sm" src="img/panel.webp" alt="" aria-hidden="true" style="position:absolute;right:-40px;top:-30px;width:300px;opacity:.55;filter:brightness(.8) drop-shadow(0 0 20px rgba(34,211,238,.25))">
+<div aria-hidden="true" style="position:absolute;inset:8% 4% 0;background:radial-gradient(closest-side,rgba(34,211,238,.35),transparent);filter:blur(24px)"></div>
+<div style="position:relative;background:#0B1220;border:2px solid #2B3B5E;border-radius:18px 18px 6px 6px;padding:12px 12px 16px;box-shadow:0 0 0 1px rgba(34,211,238,.3),0 40px 90px -30px rgba(0,0,0,.95)">
+<img src="img/lab_run.webp" alt="معمل اللوحة يشغّل محركًا ستار دلتا" style="display:block;width:100%;border-radius:6px">
+</div>
+<div aria-hidden="true" style="position:relative;height:18px;margin:0 -5%;background:linear-gradient(180deg,#3A4A6B,#1A2337);border-radius:0 0 22px 22px;box-shadow:0 18px 30px -10px rgba(0,0,0,.9)"><div style="width:16%;height:6px;margin:0 auto;background:#121A2C;border-radius:0 0 8px 8px"></div></div>
+<img class="hide-sm" src="img/motor.webp" alt="" aria-hidden="true" style="position:absolute;left:-50px;bottom:-10px;width:250px;filter:drop-shadow(0 0 30px rgba(34,211,238,.55)) saturate(1.2)">
+</div>
+</div>
+</section>
+
+<!-- FEATURES + SHOWCASE -->
+<section id="features" class="pad" style="position:relative;z-index:2;max-width:1320px;margin:0 auto;padding:40px 28px">
+<div style="display:flex;flex-wrap:wrap;gap:22px;align-items:stretch">
+<div style="flex:1 1 480px;min-width:0">
+<h2 class="h2" style="display:flex;align-items:center;gap:12px;font-family:Alexandria,sans-serif;font-weight:700;font-size:30px;color:#fff;margin:4px 0 18px">أبرز مميزات التطبيق<span aria-hidden="true" style="height:4px;width:60px;background:#FF9F1C;border-radius:3px"></span></h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px">
+
+<div class="glass tile" style="padding:18px 16px;display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);color:#22D3EE;font-family:'Exo 2',sans-serif;font-weight:700">01</span><span><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15.5px">محاكاة واقعية</span><span style="display:block;font-size:13.5px;margin-top:4px;line-height:1.7">قواطع تفصل، وأوفرلود يفصل، ومحرك يدور</span></span></div>
+
+<div class="glass tile" style="padding:18px 16px;display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);color:#22D3EE;font-family:'Exo 2',sans-serif;font-weight:700">02</span><span><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15.5px">كشف أخطاء التوصيل</span><span style="display:block;font-size:13.5px;margin-top:4px;line-height:1.7">مكان الخطأ وسببه وطريقة إصلاحه</span></span></div>
+
+<div class="glass tile" style="padding:18px 16px;display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);color:#22D3EE;font-family:'Exo 2',sans-serif;font-weight:700">03</span><span><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15.5px">دوائر جاهزة</span><span style="display:block;font-size:13.5px;margin-top:4px;line-height:1.7">تشغيل مباشر وعكس حركة وستار دلتا</span></span></div>
+
+<div class="glass tile" style="padding:18px 16px;display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);color:#22D3EE;font-family:'Exo 2',sans-serif;font-weight:700">04</span><span><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15.5px">أعطال كما في الواقع</span><span style="display:block;font-size:13.5px;margin-top:4px;line-height:1.7">شرر القصر واحتراق السلك والملف</span></span></div>
+
+<div class="glass tile" style="padding:18px 16px;display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);color:#22D3EE;font-family:'Exo 2',sans-serif;font-weight:700">05</span><span><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15.5px">شرح صوتي</span><span style="display:block;font-size:13.5px;margin-top:4px;line-height:1.7">بالعربية الفصحى لكل مكوّن وأجزائه</span></span></div>
+
+<div class="glass tile" style="padding:18px 16px;display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);color:#22D3EE;font-family:'Exo 2',sans-serif;font-weight:700">06</span><span><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:15.5px">يعمل دون إنترنت</span><span style="display:block;font-size:13.5px;margin-top:4px;line-height:1.7">وتحديثات صغيرة تصل تلقائيًا</span></span></div>
+
+</div>
+</div>
+<div id="showcase" class="glass" style="flex:1 1 600px;min-width:0;padding:16px;display:flex;flex-direction:column;gap:14px">
+<div role="tablist" id="tabs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:8px">
+
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center">
+<img id="cur-img" src="img/lab_run.webp" alt="" style="flex:1 1 320px;min-width:0;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,.35);aspect-ratio:16/10;object-fit:cover;box-shadow:0 0 30px -10px rgba(34,211,238,.5)">
+<div style="flex:1 1 220px;min-width:0">
+<h3 style="font-family:Alexandria,sans-serif;font-weight:700;font-size:22px;color:#22D3EE;margin:0 0 8px" id="cur-title"></h3>
+<p style="margin:0 0 12px;font-size:14.5px;line-height:1.85" id="cur-body"></p>
+<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px;color:#E6EEF9" id="cur-points">
+
+</ul>
+</div>
+</div>
+<div style="display:flex;justify-content:center;align-items:center;gap:12px">
+<button type="button" aria-label="السابق" id="prev" style="width:36px;height:36px;border-radius:50%;border:1px solid rgba(34,211,238,.4);background:transparent;color:#22D3EE;cursor:pointer;font-size:18px">›</button>
+<span id="dots" style="display:inline-flex;gap:8px"></span>
+<button type="button" aria-label="التالي" id="next" style="width:36px;height:36px;border-radius:50%;border:1px solid rgba(34,211,238,.4);background:transparent;color:#22D3EE;cursor:pointer;font-size:18px">‹</button>
+</div>
+</div>
+</div>
+</section>
+
+<!-- TRIAL · PRICING · DOWNLOAD -->
+<section class="pad" style="position:relative;z-index:2;max-width:1320px;margin:0 auto;padding:30px 28px 60px">
+<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:stretch">
+
+<div id="trial" class="glass" style="flex:1 1 300px;min-width:0;padding:22px;display:flex;flex-direction:column;gap:12px">
+<h2 class="h2" style="font-family:Alexandria,sans-serif;font-weight:700;font-size:24px;color:#fff;margin:0">طلب كود التجربة</h2>
+<p style="margin:0;font-size:14px;line-height:1.8">انسخ رقم الجهاز من شاشة التفعيل في التطبيق، فيصلك كود تجربة لمدة 5 أيام فورًا. كود واحد لكل جهاز.</p>
+<label for="os" style="font-size:13.5px;color:#E6EEF9">نوع الجهاز</label>
+<select id="os" style="font-family:inherit;font-size:15px;padding:12px;border-radius:10px;border:1px solid rgba(56,189,248,.3);background:#081329;color:#fff"><option>أندرويد</option><option>ويندوز</option></select>
+<label for="dev" style="font-size:13.5px;color:#E6EEF9">رقم الجهاز</label>
+<input id="dev" dir="ltr" placeholder="XXXXX-XXXXX" autocomplete="off" style="font-family:'Exo 2',monospace;font-size:20px;letter-spacing:3px;text-align:center;padding:12px;border-radius:10px;border:1px solid rgba(56,189,248,.3);background:#081329;color:#fff;outline:none">
+<div id="err" hidden role="alert" style="color:#FF9B8A;font-size:13.5px">اكتب الرقم كما يظهر في التطبيق: 10 حروف وأرقام بينها شرطة.</div>
+<div id="ok" hidden role="status" style="border:1px solid rgba(63,224,142,.5);background:rgba(63,224,142,.08);border-radius:10px;padding:12px;font-size:13.5px;color:#CFF5E2;line-height:1.7">سيظهر هنا كود التجربة لجهاز <span dir="ltr" style="color:#fff" id="dev-echo"></span> بعد ربط الموقع بخادم التجربة.</div>
+<button type="button" class="obtn" id="req" style="margin-top:auto;background:linear-gradient(180deg,#22D3EE,#0EA5E9);color:#032030;font-family:Alexandria,sans-serif;font-weight:700;font-size:16.5px;padding:14px;border:0;border-radius:12px;cursor:pointer">طلب كود التجربة</button>
+</div>
+
+<div id="pricing" class="glass" style="flex:2 1 600px;min-width:0;padding:22px">
+<h2 class="h2" style="font-family:Alexandria,sans-serif;font-weight:700;font-size:24px;color:#fff;margin:0 0 18px">خطط الأسعار</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:14px;align-items:stretch">
+<div style="border:1px solid rgba(56,189,248,.25);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:6px;background:rgba(4,10,24,.5)">
+<div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:17px">النسخة التجريبية</div>
+<div style="font-family:Alexandria,sans-serif;font-weight:800;color:#22D3EE;font-size:32px">مجانًا</div><div style="font-size:13px">5 أيام بكل المميزات</div>
+<ul style="list-style:none;padding:0;margin:10px 0 14px;font-size:13.5px;display:flex;flex-direction:column;gap:7px"><li>✓ كل أدوات المعمل</li><li>✓ كل المكونات والدوائر</li><li>✓ تفعيل برقم الجهاز</li></ul>
+<a class="cbtn" href="#trial" style="margin-top:auto;text-align:center;border:1.5px solid #22D3EE;color:#E6FBFF;font-weight:700;padding:11px;border-radius:10px">اطلب كود التجربة</a>
+</div>
+<div style="position:relative;border:2px solid #FF9F1C;border-radius:14px;padding:22px 18px 18px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(180deg,rgba(255,159,28,.10),rgba(4,10,24,.6));box-shadow:0 0 34px -10px rgba(255,159,28,.55)">
+<span style="position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:#FF9F1C;color:#1C0E00;font-weight:700;font-size:12px;padding:3px 12px;border-radius:999px;white-space:nowrap">الخطة المقترحة</span>
+<div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:17px">الاشتراك الاحترافي</div>
+<div role="radiogroup" aria-label="مدة الاشتراك" id="terms" style="display:flex;gap:6px;margin:6px 0">
+
+</div>
+<div style="display:flex;align-items:baseline;gap:6px"><span style="font-family:Alexandria,sans-serif;font-weight:800;color:#fff;font-size:40px" id="price">350</span><span>جنيه</span></div><div style="font-size:13px" id="per"></div>
+<ul style="list-style:none;padding:0;margin:10px 0 14px;font-size:13.5px;display:flex;flex-direction:column;gap:7px;color:#E6EEF9"><li>✓ كل أدوات المحاكاة والتصميم</li><li>✓ مكتبة المكونات كاملة</li><li>✓ التحديثات طوال المدة</li></ul>
+<a class="obtn" href="https://wa.me/201552225105" style="margin-top:auto;text-align:center;background:linear-gradient(180deg,#FFB020,#FF8A00);color:#1C0E00;font-weight:800;padding:12px;border-radius:10px">اشترك الآن</a>
+</div>
+<div style="border:1px solid rgba(56,189,248,.25);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:6px;background:rgba(4,10,24,.5)">
+<div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:17px">مدى الحياة</div>
+<div style="display:flex;align-items:baseline;gap:6px"><span style="font-family:Alexandria,sans-serif;font-weight:800;color:#FFB020;font-size:32px">500</span><span>جنيه</span></div><div style="font-size:13px">دفعة واحدة دون تجديد</div>
+<ul style="list-style:none;padding:0;margin:10px 0 14px;font-size:13.5px;display:flex;flex-direction:column;gap:7px"><li>✓ كل المميزات دائمًا</li><li>✓ كل التحديثات القادمة</li><li>✓ دعم فني عبر واتساب</li></ul>
+<a class="cbtn" href="https://wa.me/201552225105" style="margin-top:auto;text-align:center;border:1.5px solid #22D3EE;color:#E6FBFF;font-weight:700;padding:11px;border-radius:10px">اشترك مدى الحياة</a>
+</div>
+</div>
+<p style="margin:14px 0 0;font-size:13px;line-height:1.8">الدفع عبر إنستاباي أو المحفظة الإلكترونية على الرقم <span dir="ltr" style="color:#E6EEF9">01552225105</span>، ثم أرسل صورة التحويل ورقم جهازك عبر واتساب ليصلك كود التفعيل.</p>
+</div>
+
+<div id="download" class="glass" style="flex:1 1 300px;min-width:0;padding:22px;display:flex;flex-direction:column;gap:12px">
+<h2 class="h2" style="font-family:Alexandria,sans-serif;font-weight:700;font-size:24px;color:#fff;margin:0">مركز التحميل</h2>
+<a class="tile" href="https://github.com/starrnightt2030-oss/Classic-control-/releases/download/v2-app-latest/ClassicControl-Windows.zip" style="display:flex;align-items:center;gap:14px;border:1px solid rgba(56,189,248,.25);border-radius:14px;padding:16px;background:rgba(4,10,24,.5)">
+<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path fill="#38BDF8" d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
+<span style="flex:1"><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:17px">ويندوز</span><span style="font-size:13px">ويندوز 10 و11 · 64 بت · نحو 136 ميجابايت</span></span>
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></a>
+<a class="tile" href="https://github.com/starrnightt2030-oss/Classic-control-/releases/download/v2-app-build-76/ClassicControl-Android.apk" style="display:flex;align-items:center;gap:14px;border:1px solid rgba(56,189,248,.25);border-radius:14px;padding:16px;background:rgba(4,10,24,.5)">
+<svg width="34" height="34" viewBox="0 0 24 24" fill="#3FE08E" aria-hidden="true"><path d="M6 9h12v8a2 2 0 0 1-2 2h-1v3h-2v-3h-2v3H9v-3H8a2 2 0 0 1-2-2zM4 9h1v7H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zm15 0h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1zM7.5 4.5A5.5 5.5 0 0 0 6 8h12a5.5 5.5 0 0 0-1.5-3.5l1.2-1.7-.8-.5-1.3 1.9A6.5 6.5 0 0 0 12 3.5a6.5 6.5 0 0 0-3.6.7L7.1 2.3l-.8.5z"/></svg>
+<span style="flex:1"><span style="display:block;font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:17px">أندرويد</span><span style="font-size:13px">ملف APK · نحو 191 ميجابايت</span></span>
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></a>
+<div style="margin-top:auto;border-top:1px solid rgba(56,189,248,.15);padding-top:12px;font-size:13px;line-height:1.8">التحديثات تصل داخل التطبيق تلقائيًا وبحجم صغير، دون إعادة تحميل التطبيق كاملًا.</div>
+</div>
+
+</div>
+</section>
+
+<!-- FAQ -->
+<section class="pad" style="position:relative;z-index:2;max-width:1320px;margin:0 auto;padding:0 28px 60px">
+<h2 class="h2" style="display:flex;align-items:center;gap:12px;font-family:Alexandria,sans-serif;font-weight:700;font-size:28px;color:#fff;margin:0 0 18px">أسئلة شائعة<span aria-hidden="true" style="height:4px;width:60px;background:#FF9F1C;border-radius:3px"></span></h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:12px">
+
+<div class="glass" style="padding:18px 20px"><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:16px;margin-bottom:6px">كيف أحصل على رقم الجهاز؟</div><div style="font-size:14px;line-height:1.85">افتح التطبيق، فتظهر شاشة التفعيل وفيها رقم جهازك مع زر للنسخ.</div></div>
+
+<div class="glass" style="padding:18px 20px"><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:16px;margin-bottom:6px">هل أحتاج إلى الإنترنت أثناء الاستخدام؟</div><div style="font-size:14px;line-height:1.85">لا، يعمل التطبيق دون إنترنت. يلزم الإنترنت فقط لتنزيل التحديثات.</div></div>
+
+<div class="glass" style="padding:18px 20px"><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:16px;margin-bottom:6px">كيف أجدد اشتراكي؟</div><div style="font-size:14px;line-height:1.85">حوّل قيمة الخطة عبر إنستاباي أو المحفظة، وأرسل صورة التحويل ورقم جهازك عبر واتساب.</div></div>
+
+<div class="glass" style="padding:18px 20px"><div style="font-family:Alexandria,sans-serif;font-weight:700;color:#fff;font-size:16px;margin-bottom:6px">هل يعمل الكود على أكثر من جهاز؟</div><div style="font-size:14px;line-height:1.85">كل كود مرتبط برقم جهاز واحد. لكل جهاز إضافي كود مستقل.</div></div>
+
+</div>
+</section>
+
+<footer style="position:relative;z-index:2;border-top:1px solid rgba(56,189,248,.14);background:rgba(2,6,15,.8)">
+<div class="pad" style="max-width:1320px;margin:0 auto;padding:24px 28px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;font-size:13.5px">
+<div style="display:flex;align-items:center;gap:10px"><img src="img/logo.webp" alt="" style="width:30px;height:30px;border-radius:8px"><span style="color:#E6EEF9;font-weight:600">أكاديمية التحكم الكهربائي · Control Academy</span></div>
+<a href="https://wa.me/201552225105" style="color:#3FE08E;font-weight:600">الدعم الفني عبر واتساب</a>
+<div>© 2026 جميع الحقوق محفوظة</div>
+</div>
+</footer>
+</div>
+
+<script>
+(function(){
+var T=[
+{label:'المحاكاة',title:'المحاكاة التفاعلية',img:'img/lab_run.webp',body:'شاهد دائرتك وهي تعمل: يتلوّن كل سلك بلون فازته، ويظهر الجهد حيثما وصل، ويدور المحرك ستار ثم دلتا.',points:['تشغيل العناصر وفصلها','ضغط يدوي على الكونتاكتور لاختبار القوى','إشعارات بالأعطال وطرق إصلاحها']},
+{label:'تصميم الدوائر',title:'رسم الدوائر بالرموز',img:'img/schem_run.webp',body:'ارسم دائرتي القوى والتحكم بالرموز الكلاسيكية وشغّلها، ثم صدّرها ملف PDF بإطار ولوحة بيانات.',points:['ترقيم تلقائي للأسلاك','تتبّع مسار التيار في الرسم','تصدير PDF للطباعة']},
+{label:'المكونات',title:'المكونات من الداخل',img:'img/contactor_exploded.webp',body:'كل مكوّن مجسّم يُفكّ إلى أجزائه بأسمائها بالعربية والإنجليزية، مع شرح صوتي لكل جزء.',points:['أكثر من 75 مكونًا مجسّمًا','تفكيك وتركيب','شرح صوتي بالفصحى']},
+{label:'خطوط الإنتاج',title:'خطوط إنتاج حقيقية',img:'img/lab_machines.webp',body:'اربط لوحتك بماكينات تعمل بالحساسات ومفاتيح النهاية، وشاهد نتيجة توصيلك على الخط.',points:['سيور وفرز وتعبئة','إشارات مرور ومصاعد','دوائر جاهزة للتدريب']}];
+var TERMS=[{label:'3 شهور',price:'150',per:'50 جنيهًا في الشهر'},{label:'6 شهور',price:'250',per:'نحو 42 جنيهًا في الشهر'},{label:'سنة',price:'350',per:'نحو 29 جنيهًا في الشهر'}];
+var $=function(id){return document.getElementById(id)},tab=0,term=2;
+function el(tag,css,txt){var e=document.createElement(tag);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e}
+function check(){var s=el('span');s.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3FE08E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M20 6 9 17l-5-5"/></svg>';return s.firstChild}
+function renderTab(){var c=T[tab];$('cur-img').src=c.img;$('cur-img').alt=c.title;$('cur-title').textContent=c.title;$('cur-body').textContent=c.body;
+ var ul=$('cur-points');ul.innerHTML='';c.points.forEach(function(p){var li=el('li','display:flex;gap:8px;align-items:center');li.appendChild(check());li.appendChild(document.createTextNode(p));ul.appendChild(li)});
+ var tb=$('tabs');tb.innerHTML='';T.forEach(function(t,k){var b=el('button',"font-family:Alexandria,sans-serif;font-size:14.5px;font-weight:600;cursor:pointer;padding:10px 8px;border-radius:10px;"+(k===tab?'background:linear-gradient(180deg,#22D3EE,#0EA5E9);color:#032030;border:1px solid #22D3EE;box-shadow:0 0 20px -6px rgba(34,211,238,.8)':'background:rgba(4,10,24,.5);color:#B9C6DE;border:1px solid rgba(56,189,248,.25)'),t.label);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',k===tab);b.onclick=function(){tab=k;renderTab()};tb.appendChild(b)});
+ var d=$('dots');d.innerHTML='';T.forEach(function(t,k){d.appendChild(el('span','display:inline-block;width:'+(k===tab?'22px':'8px')+';height:8px;border-radius:8px;background:'+(k===tab?'#22D3EE':'rgba(185,198,222,.35)')))})}
+function renderTerm(){var x=TERMS[term];$('price').textContent=x.price;$('per').textContent=x.per;var g=$('terms');g.innerHTML='';
+ TERMS.forEach(function(t,k){var b=el('button','flex:1;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:7px 4px;border-radius:8px;'+(k===term?'background:#FF9F1C;color:#1C0E00;border:1px solid #FF9F1C':'background:transparent;color:#E6EEF9;border:1px solid rgba(255,159,28,.4)'),t.label);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',k===term);b.onclick=function(){term=k;renderTerm()};g.appendChild(b)})}
+$('prev').onclick=function(){tab=(tab+T.length-1)%T.length;renderTab()};$('next').onclick=function(){tab=(tab+1)%T.length;renderTab()};
+var dev=$('dev');dev.oninput=function(){dev.value=dev.value.toUpperCase();$('err').hidden=true;$('ok').hidden=true};
+$('req').onclick=function(){var v=dev.value.trim(),ok=/^[A-Z2-7]{5}-[A-Z2-7]{5}$/.test(v);$('err').hidden=ok;$('ok').hidden=!ok;$('dev-echo').textContent=v};
+renderTab();renderTerm();
+})();
+
+</script>
+</body>
+</html>

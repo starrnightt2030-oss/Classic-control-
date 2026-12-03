@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../license/native.dart';
 import '../services/audio_service.dart';
+import '../services/progress.dart';
 import '../sim/circuits.dart';
 import '../ui/theme.dart';
 import 'exercise.dart';
@@ -268,6 +269,7 @@ class ExamRun {
     });
     if (l.length > 200) l.removeRange(200, l.length);
     await prefs.setString(_histKey, jsonEncode(l));
+    await Progress.instance.exam(score);
   }
 }
 

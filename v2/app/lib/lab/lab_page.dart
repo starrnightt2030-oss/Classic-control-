@@ -19,6 +19,7 @@ import '../ui/perf.dart';
 import '../ui/theme.dart';
 import '../schem/ladder.dart';
 import '../schem/machine3d.dart';
+import '../schem/model.dart' show SchemDoc;
 import '../schem/sheet_paint.dart';
 import '../schem/symbols.dart' show kG;
 import '../sim/circuits.dart';
@@ -51,7 +52,11 @@ class LabPage extends StatefulWidget {
   /// a troubleshooting exam: the circuit wired, with hidden faults, against the clock
   final ExamSpec? exam;
   final String examName;
-  const LabPage({super.key, this.demo = 0, this.exercise, this.wired = false, this.exam, this.examName = ''});
+
+  /// a circuit converted from the student's own schematic, and that schematic
+  final Circuit? custom;
+  final SchemDoc? customSheet;
+  const LabPage({super.key, this.demo = 0, this.exercise, this.wired = false, this.exam, this.examName = '', this.custom, this.customSheet});
   @override
   State<LabPage> createState() => _LabPageState();
 }
@@ -198,7 +203,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     final prefs = await SharedPreferences.getInstance();
     _chain = prefs.getBool('lab_chain') ?? false;
     final exId = widget.exam?.circuitId ?? widget.exercise;
-    final c = exId == null ? null : circuitById(exId);
+    final c = widget.custom ?? (exId == null ? null : circuitById(exId));
     if (c != null) ex = buildExercise(c);
     final s = widget.demo > 0 || widget.wired || widget.exam != null ? null : prefs.getString(_storeKey);
     LabDoc d;
@@ -254,7 +259,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     });
   }
 
-  String get _storeKey => widget.exercise == null ? _prefKey : 'lab_ex_${widget.exercise}';
+  String get _storeKey => widget.custom != null ? 'lab_ex_custom' : (widget.exercise == null ? _prefKey : 'lab_ex_${widget.exercise}');
 
   void _persist() {
     // the wired demonstration does not overwrite the student's own saved work
@@ -365,7 +370,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   Widget _schemPanel(double top, double bottom) {
     final e = ex!;
     final ready = readyById(e.circuit.id);
-    final sheet = ready?.build();
+    final sheet = widget.customSheet ?? ready?.build();
     final w = MediaQuery.of(context).size.width;
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 280),

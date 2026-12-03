@@ -20,6 +20,7 @@ class Placed {
   /// size as drawn in the catalogue (before the user's resize)
   Size get baseSize {
     if (def == 'din_rail') return Size(len, 35);
+    if (def == 'duct') return Size(len, 40);
     if (d.engine == 'motor' || d.engine == 'motor1') return const Size(MotorPlate.w, MotorPlate.h);
     return d.frame;
   }

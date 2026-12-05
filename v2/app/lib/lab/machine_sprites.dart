@@ -44,7 +44,7 @@ class MachineSprites {
 
   static Future<MachineSprite?> load(String kind) => _loading[kind] ??= _load(kind);
 
-  static Future<void> loadAll() => Future.wait([for (final k in const ['cart', 'hoist', 'lift', 'sort', 'press', 'fill', 'belt', 'fan', 'gate', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2', 'cutter', 'punch', 'shutter', 'traffic', 'chem', 'comp', 'parking', 'tunnel', 'bottle3', 'incline']) load(k)]);
+  static Future<void> loadAll() => Future.wait([for (final k in const ['cart', 'hoist', 'lift', 'sort', 'press', 'fill', 'belt', 'fan', 'gate', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2', 'cutter', 'punch', 'shutter', 'traffic', 'chem', 'comp', 'parking', 'tunnel', 'bottle3', 'incline', 'drill', 'paint', 'carwash', 'silo', 'seal']) load(k)]);
 
   static Future<MachineSprite?> _load(String kind) async {
     try {
@@ -116,6 +116,11 @@ const kLocalPanel = <String, List<(String, String, bool)>>{
   'traffic': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
   'chem': [('start', 'بدء دفعة', true), ('stop', 'إيقاف', false)],
   'comp': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'drill': [('S1', 'دورة', true), ('stop', 'إيقاف', false)],
+  'paint': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'carwash': [('S1', 'غسيل', true), ('stop', 'إيقاف', false)],
+  'silo': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
+  'seal': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
   'parking': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
   'tunnel': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
   'bottle3': [('start', 'تشغيل', true), ('stop', 'إيقاف', false)],
@@ -226,6 +231,11 @@ class MachineLook {
       TunnelPlant k => MachineLook(heat: k.temp, angle: k.angle, boxes: [for (final b in k.trays) (b.s, b.fill >= 6)], lamps: lamps(['B1'], v: ['E1'], m: ['M1', 'M2'])),
       Bottle3Plant k => MachineLook(ext: k.head, parts: [for (final b in k.bottles) (b.s, k.done[b.id] ?? 0, b.fill)], lamps: lamps(['B1'], v: ['Y1', 'Y2', 'Y3'], m: ['M1'])),
       InclinePlant k => MachineLook(angle: k.angle, ext: k.jam ? 1 : 0, boxes: [for (final b in k.sacks) (b.s, false)], lamps: lamps(['B1'], v: ['P1'], m: ['M1'])),
+      DrillPlant k => MachineLook(z: k.z, ext: k.clamp, part: k.part ? (k.drilled ? 2 : 1) : 0, lamps: lamps(['B1', 'B2', 'B3', 'B4'], v: ['Y1', 'Y2'], m: ['M1'])),
+      PaintPlant k => MachineLook(angle: k.angle, parts: [for (final q in k.parts) (q.x, 0, q.done)], stream: on('Y1'), lamps: lamps(['B1'], v: ['Y1'], m: ['M1', 'M2'])),
+      CarWashPlant k => MachineLook(x: k.x, angle: k.angle, lamps: lamps(['B1', 'B2'], v: ['Y1', 'Y2'])),
+      SiloPlant k => MachineLook(z: k.level, y: k.chain, stream: run('M1'), lamps: lamps(['B1'], m: ['M1', 'M2'])),
+      SealPlant k => MachineLook(z: k.z, heat: k.heat, parts: [for (final q in k.bags) (q.x, 0, q.done)], lamps: lamps(['B1', 'B2'], v: ['Y1', 'Y2'], m: ['M1'])),
       _ => const MachineLook(),
     };
   }
@@ -256,6 +266,38 @@ class MachineSpritePainter extends CustomPainter {
     } else {
       c.drawImageRect(img, Offset.zero & Size(img.width.toDouble(), img.height.toDouble()), dst, _img);
     }
+  }
+
+  /// the layer clipped to a box in the world (metres): the hull of its projected corners
+  void _clipped(Canvas c, String name, Offset by, List<double> lo, List<double> hi, {double opacity = 1}) {
+    final pts = [
+      for (final x in [lo[0], hi[0]])
+        for (final y in [lo[1], hi[1]])
+          for (final z in [lo[2], hi[2]]) s.px(x, y, z)
+    ]..sort((a, b) => a.dx != b.dx ? a.dx.compareTo(b.dx) : a.dy.compareTo(b.dy));
+    double cross(Offset o, Offset a, Offset b) => (a.dx - o.dx) * (b.dy - o.dy) - (a.dy - o.dy) * (b.dx - o.dx);
+    final hull = <Offset>[];
+    for (final pass in [pts, pts.reversed.toList()]) {
+      final start = hull.length;
+      for (final p in pass) {
+        while (hull.length >= start + 2 && cross(hull[hull.length - 2], hull.last, p) <= 0) {
+          hull.removeLast();
+        }
+        hull.add(p);
+      }
+      hull.removeLast();
+    }
+    c.save();
+    c.clipPath(Path()..addPolygon(hull, true));
+    _layer(c, name, by, opacity: opacity);
+    c.restore();
+  }
+
+  /// a level (0…1) of a layer between its saved bounds n_lo / n_hi, from the bottom up
+  void _level(Canvas c, String layer, String n, double level) {
+    final lo = s.points['${n}_lo'], hi = s.points['${n}_hi'];
+    if (lo == null || hi == null || level <= 0.01) return;
+    _clipped(c, layer, Offset.zero, [lo[0] - 0.05, lo[1] - 0.05, lo[2] - 0.05], [hi[0] + 0.05, hi[1] + 0.05, lo[2] + (hi[2] - lo[2]) * level.clamp(0.0, 1.0)]);
   }
 
   void _rope(Canvas c, Offset a, Offset b, double width) {
@@ -480,6 +522,42 @@ class MachineSpritePainter extends CustomPainter {
         for (final (pos, _) in l.boxes) {
           _layer(c, 'sack', s.dpx(3.2 * (pos - 0.05), 0, 1.5 * (pos - 0.05)));
         }
+      case 'drill':
+        if (l.part == 1) _layer(c, 'part', Offset.zero);
+        if (l.part == 2) _layer(c, 'part_done', Offset.zero);
+        _layer(c, 'jaw', s.dpx(-l.ext * 0.07, 0, 0));
+        _layer(c, 'head', s.dpx(0, 0, -l.z * 0.25));
+      case 'paint':
+        final p0 = s.points['proto_part'];
+        if (p0 != null) {
+          for (final (x, _, done) in l.parts) {
+            final by = s.dpx(x - p0[0], 0, 0);
+            _layer(c, 'part', by);
+            if (done > 0.02) _layer(c, 'painted', by, opacity: done);
+          }
+        }
+        if (l.stream) _layer(c, 'spray', Offset.zero);
+        _layer(c, 'fan${((l.angle % 90) / 15).round() % 6}', Offset.zero);
+      case 'carwash':
+        final g = s.dpx(l.x * 3.4, 0, 0);
+        _layer(c, 'gantry', g);
+        _layer(c, 'brush${((l.angle % 45) / 7.5).round() % 6}', g);
+        if (l.lamps['Y1'] ?? false) _layer(c, 'water', g);
+        if (l.lamps['Y2'] ?? false) _layer(c, 'air', g);
+      case 'silo':
+        _level(c, 'grain', 'grain', l.z);
+        _layer(c, 'chain${((l.y % 0.2) / 0.05).floor() % 4}', Offset.zero);
+        if (l.stream) _layer(c, 'grain_belt', Offset.zero);
+      case 'seal':
+        final p0 = s.points['proto_bag'];
+        if (p0 != null) {
+          for (final (x, _, done) in l.parts) {
+            _layer(c, done >= 1 ? 'sealed' : 'bag', s.dpx(x - p0[0], 0, 0));
+          }
+        }
+        final j = s.dpx(0, 0, -l.z * 0.3);
+        _layer(c, 'jaw', j);
+        if (l.heat > 0.05) _layer(c, 'glow', j, opacity: l.heat);
       case 'press':
         if (l.part == 1) _layer(c, 'part_raw', Offset.zero);
         if (l.part == 2) _layer(c, 'part_pressed', Offset.zero);
@@ -518,6 +596,8 @@ class MachineSpritePainter extends CustomPainter {
         p = at + switch (e.key) { 'B1' => by + tx, 'B2' => by + tx + s.dpx(0, 0, l.z * 1.4), 'B3' || 'B4' => by, _ => Offset.zero };
       }
       if (s.kind == 'hpress' && e.key == 'B1') p = at;
+      if (s.kind == 'carwash' && e.key.startsWith('Y')) p = at + s.dpx(l.x * 3.4, 0, 0);
+      if (s.kind == 'drill' && e.key == 'M1') p = at + s.dpx(0, 0, -l.z * 0.25);
       final col = switch (e.key) {
         'R1' || 'R2' || 'P1' => const Color(0xFFFF4040),
         'G1' || 'G2' => const Color(0xFF3DFF8A),

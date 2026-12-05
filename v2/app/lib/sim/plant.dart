@@ -324,6 +324,9 @@ class BeltPlant extends Plant {
   final boxes = <Box>[];
   double _feed = 0.4, belt = 0;
   static const endAt = 1.0;
+
+  /// the worker who takes the boxes off the end (a tap at the end sends him away / back)
+  bool worker = true;
   @override
   void step(double dt, PlantIo io) {
     final v = math.max(0.0, io.motor('M1'));
@@ -339,10 +342,10 @@ class BeltPlant extends Plant {
     for (final b in boxes) {
       b.s = math.min(math.min(endAt, front - 0.12), b.s + v * 0.12 * dt);
       front = b.s;
-      if (b.s >= endAt) b.dwell += dt;
+      if (b.s >= endAt - 0.04) b.dwell += dt;
     }
     // a worker takes a box off the roller table
-    final taken = boxes.where((b) => b.dwell > 2.0).toList();
+    final taken = worker ? boxes.where((b) => b.dwell > 2.0).toList() : const <Box>[];
     for (final b in taken) {
       boxes.remove(b);
       bump('كراتين اتنقلت');
@@ -352,6 +355,15 @@ class BeltPlant extends Plant {
 
   @override
   void tap(double x, double y) {
+    if (x > 0.7) {
+      worker = !worker;
+      if (worker) {
+        for (final b in boxes) {
+          b.dwell = math.min(b.dwell, 1.0); // he takes the waiting box a moment later
+        }
+      }
+      return;
+    }
     if (boxes.where((b) => b.s < 0.18).isEmpty) boxes.add(Box(0));
   }
 }
@@ -1081,6 +1093,223 @@ class InclinePlant extends Plant {
   }
 }
 
+// ----------------------------------------------------------------- lines 28–34
+// Positions of these machines are in metres along their Blender model (v2/models/machines.py).
+
+/// a part on one of the newer lines: position x (m), size 0 small · 1 medium · 2 large
+class LinePart {
+  static int _ids = 0;
+  final int id = ++_ids;
+  double x;
+  final int size;
+  double done = 0; // painted / heated / sealed 0…1
+  int n = 0; // items in a carton
+  double dwell = 0;
+  LinePart(this.x, {this.size = 0});
+}
+
+/// drilling station: Y1 clamps the part (B1 clamped), Y2 feeds the head down (B2 down,
+/// B3 up) with the spindle M1 turning; B4 sees the part
+class DrillPlant extends Plant {
+  @override
+  String get key => 'drill';
+  double clamp = 0, z = 0, angle = 0, _wait = 0;
+  bool part = true, drilled = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final spin = io.motor('M1').abs();
+    angle = (angle + spin * 300 * dt) % 360;
+    clamp = (clamp + (io.on('Y1') && part ? 3.0 : -3.0) * dt).clamp(0.0, 1.0).toDouble();
+    final wz = z;
+    z = (z + (io.on('Y2') ? 0.5 : -0.8) * dt).clamp(0.0, 1.0).toDouble();
+    if (part && !drilled && z >= 0.97 && wz < 0.97) {
+      if (spin < 0.5) {
+        bump('نزول من غير لف');
+      } else if (clamp < 0.95) {
+        bump('القطعة اتحركت');
+      } else {
+        drilled = true;
+        bump('قطع اتخرمت');
+      }
+    }
+    // the drilled part is taken out once the head is up and the vise open; a new one comes
+    if (part && drilled && z <= 0.03 && clamp <= 0.05 || !part) {
+      _wait += dt;
+      if (_wait > 1.5) {
+        _wait = 0;
+        if (part) {
+          part = false;
+        } else {
+          part = true;
+          drilled = false;
+        }
+      }
+    } else {
+      _wait = 0;
+    }
+    put(io, 'B1', clamp >= 0.95);
+    put(io, 'B2', z >= 0.97);
+    put(io, 'B3', z <= 0.03);
+    put(io, 'B4', part);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (!part) {
+      part = true;
+      drilled = false;
+    }
+  }
+}
+
+/// paint booth on a belt: M1 belt, M2 exhaust fan, Y1 spray gun, B1 the part at the gun
+class PaintPlant extends Plant {
+  @override
+  String get key => 'paint';
+  final parts = <LinePart>[];
+  double angle = 0, _feed = 0.3, _gunIdle = 0;
+  static const x0 = 0.4, gun = 1.8, end = 3.5, speed = 0.3;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1')), fan = io.motor('M2').abs();
+    angle = (angle + fan * 200 * dt) % 360;
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && parts.where((p) => p.x < x0 + 0.6).isEmpty) {
+      parts.add(LinePart(x0));
+      _feed = 3.0;
+    }
+    for (final p in parts) {
+      p.x += v * speed * dt;
+    }
+    final spray = io.on('Y1');
+    final at = parts.where((p) => (p.x - gun).abs() < 0.06).toList();
+    if (spray) {
+      for (final p in at) {
+        p.done = math.min(1.0, p.done + dt / 2.0);
+      }
+      _gunIdle = at.isEmpty ? _gunIdle + dt : 0;
+      if (_gunIdle > 1.5) {
+        _gunIdle = 0;
+        bump('دهان ضايع');
+      }
+      if (fan < 0.3) bump('رش من غير شفط');
+    }
+    final out = parts.where((p) => p.x >= end).toList();
+    for (final p in out) {
+      parts.remove(p);
+      bump(p.done >= 0.95 ? 'قطع اتدهنت' : 'قطع ناقصة دهان');
+    }
+    put(io, 'B1', at.isNotEmpty);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (parts.where((p) => p.x < x0 + 0.5).isEmpty) parts.add(LinePart(x0));
+  }
+}
+
+/// car wash gantry: M1 drives it forward (+) over the car and back, M2 turns the
+/// brushes, Y1 water, Y2 air; B1 home, B2 end of the rails
+class CarWashPlant extends Plant {
+  @override
+  String get key => 'carwash';
+  double x = 0, angle = 0;
+  bool _washed = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = io.motor('M1');
+    angle = (angle + io.motor('M2').abs() * 240 * dt) % 360;
+    x = (x + v * 0.1 * dt).clamp(0.0, 1.0).toDouble();
+    if (x >= 0.98 && io.on('Y1')) _washed = true;
+    if (x <= 0.02 && _washed && v < 0) {
+      _washed = false;
+      bump('عربيات اتغسلت');
+    }
+    put(io, 'B1', x <= 0.02);
+    put(io, 'B2', x >= 0.98);
+  }
+}
+
+/// grain intake: belt M1 brings grain to the bucket elevator M2 that fills the silo;
+/// B1 silo full (on at 90 %, off again under 85 %); the factory draws from the silo
+class SiloPlant extends Plant {
+  @override
+  String get key => 'silo';
+  double level = 0.5, belt = 0, chain = 0, _ton = 0, _choke = 0;
+  bool _full = false;
+  @override
+  void step(double dt, PlantIo io) {
+    final m1 = math.max(0.0, io.motor('M1')), m2 = io.motor('M2').abs();
+    belt += m1 * 0.3 * dt;
+    chain += m2 * 0.6 * dt;
+    final into = m1 > 0.5 && m2 > 0.5 ? 0.04 : 0.0;
+    level = (level + (into - 0.01) * dt).clamp(0.0, 1.0).toDouble();
+    _ton += into * dt;
+    if (_ton >= 0.1) {
+      _ton = 0;
+      bump('طن غلة');
+    }
+    _choke = m1 > 0.5 && m2 < 0.3 ? _choke + dt : 0;
+    if (_choke > 1.5) {
+      _choke = 0;
+      bump('الغلة اتكومت عند الكوز');
+    }
+    if (_full ? level < 0.85 : level >= 0.9) _full = !_full;
+    put(io, 'B1', _full);
+  }
+}
+
+/// bag sealer on a belt: M1 belt, B1 bag under the jaws, Y1 closes the jaws (B2 closed),
+/// Y2 heats the sealing bar
+class SealPlant extends Plant {
+  @override
+  String get key => 'seal';
+  final bags = <LinePart>[];
+  double z = 0, heat = 0, _feed = 0.3;
+  static const x0 = 0.4, jaw = 1.8, end = 3.3, speed = 0.3;
+  @override
+  void step(double dt, PlantIo io) {
+    final v = math.max(0.0, io.motor('M1'));
+    _feed -= dt * (v > 0.05 ? 1 : 0);
+    if (_feed <= 0 && bags.where((p) => p.x < x0 + 0.6).isEmpty) {
+      bags.add(LinePart(x0));
+      _feed = 3.0;
+    }
+    if (z < 0.1) {
+      for (final p in bags) {
+        p.x += v * speed * dt;
+      }
+    } else if (v > 0.05) {
+      bump('السير شد الكيس والفك مقفول');
+    }
+    z = (z + (io.on('Y1') ? 2.0 : -2.0) * dt).clamp(0.0, 1.0).toDouble();
+    final hot = io.on('Y2');
+    heat = (heat + (hot ? 2.0 : -1.0) * dt).clamp(0.0, 1.0).toDouble();
+    final at = bags.where((p) => (p.x - jaw).abs() < 0.05).toList();
+    if (hot && z >= 0.97) {
+      for (final p in at) {
+        p.done += dt / 1.5;
+        if (p.done > 2.5) {
+          p.done = -99; // burnt, counted once
+          bump('كيس اتحرق');
+        }
+      }
+    }
+    final out = bags.where((p) => p.x >= end).toList();
+    for (final p in out) {
+      bags.remove(p);
+      bump(p.done >= 1 ? 'أكياس اتقفلت' : 'أكياس مفتوحة');
+    }
+    put(io, 'B1', at.isNotEmpty);
+    put(io, 'B2', z >= 0.97);
+  }
+
+  @override
+  void tap(double x, double y) {
+    if (bags.where((p) => p.x < x0 + 0.5).isEmpty) bags.add(LinePart(x0));
+  }
+}
+
 /// a machine of lib/sim/plant.dart for the panel lab (the schematic machines and the
 /// production-line machines that only run in the lab)
 Plant? makeLabPlant(String? k) => switch (k) {
@@ -1106,6 +1335,11 @@ Plant? makeLabPlant(String? k) => switch (k) {
       'tunnel' => TunnelPlant(),
       'bottle3' => Bottle3Plant(),
       'incline' => InclinePlant(),
+      'drill' => DrillPlant(),
+      'paint' => PaintPlant(),
+      'carwash' => CarWashPlant(),
+      'silo' => SiloPlant(),
+      'seal' => SealPlant(),
       _ => plantByKey(k)?.make(),
     };
 

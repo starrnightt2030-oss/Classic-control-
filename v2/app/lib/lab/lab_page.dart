@@ -2353,7 +2353,11 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             break;
           }
           final pl = l.plants[p.id];
-          if (pl != null) pl.tap(0.25, 0.5); // put a part / box on the machine
+          if (pl != null) {
+            // put a part / box on the machine (where on it: some machines read it)
+            final at = mm == null ? null : mm - p.rect.topLeft;
+            pl.tap(at == null ? 0.25 : (at.dx / p.rect.width).clamp(0.0, 1.0), at == null ? 0.5 : (at.dy / p.rect.height).clamp(0.0, 1.0));
+          }
           if (p.p['kind'] == 'tank') {
             l.actuate(p.id, 'valve');
             _toast(l[p.id].s.valve ? 'فُتح محبس التصريف: الخزان يفرغ.' : 'أُغلق محبس التصريف.');
@@ -2537,6 +2541,12 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
               const Text('جهد الملف', style: TextStyle(color: CC.text2)),
               const SizedBox(height: 6),
               chips('coilV', [(24.0, '24 فولت'), (110.0, '110 فولت'), (220.0, '220 فولت'), (380.0, '380 فولت')]),
+            ],
+            if (e == 'lamp' && p.d.params['snd'] == null) ...[
+              const Text('لون اللمبة', style: TextStyle(color: CC.text2)),
+              const SizedBox(height: 6),
+              chips('col', [('g', 'أخضر'), ('r', 'أحمر'), ('y', 'أصفر'), ('b', 'أزرق'), ('w', 'أبيض')]),
+              const SizedBox(height: 12),
             ],
             if (e == 'lamp') ...[
               const Text('جهد اللمبة', style: TextStyle(color: CC.text2)),
@@ -3118,11 +3128,24 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             top: 0,
             bottom: 0,
             child: () {
-              final img = Image.asset(p.d.info?.asset ?? '', fit: BoxFit.contain, filterQuality: FilterQuality.medium);
-              // a blue pilot lamp: the green lens with green and blue swapped
-              if (p.d.engine == 'lamp' && p.p['col'] == 'b') {
+              // a pilot lamp shows the lens of its chosen colour (red / amber have their own
+              // render; blue and white are the green lens recoloured)
+              final col = p.d.engine == 'lamp' && p.d.params['snd'] == null ? (p.p['col'] ?? p.d.params['col']) as String? : null;
+              final asset = switch (col) {
+                'r' => Sprites.of('lamp_red_face')?.asset,
+                'y' => Sprites.of('lamp_amber_face')?.asset,
+                'g' || 'b' || 'w' => Sprites.of('lamp_green_face')?.asset,
+                _ => null,
+              };
+              final img = Image.asset(asset ?? p.d.info?.asset ?? '', fit: BoxFit.contain, filterQuality: FilterQuality.medium);
+              if (col == 'b') {
                 return ColorFiltered(
                     colorFilter: const ColorFilter.matrix([1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0]), child: img);
+              }
+              if (col == 'w') {
+                // grey from the green lens, lifted to a milky white
+                return ColorFiltered(
+                    colorFilter: const ColorFilter.matrix([0.3, 0.75, 0.2, 0, 40, 0.3, 0.75, 0.2, 0, 40, 0.3, 0.75, 0.2, 0, 44, 0, 0, 0, 1, 0]), child: img);
               }
               return img;
             }()));
@@ -3347,6 +3370,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
           'r' => const Color(0xFFFF3B30),
           'y' => const Color(0xFFFFC21A),
           'b' => const Color(0xFF3D8BFF),
+          'w' => const Color(0xFFF4F6FA),
           _ => const Color(0xFF2FE07A)
         };
         // face-on lens in the middle between the two lugs

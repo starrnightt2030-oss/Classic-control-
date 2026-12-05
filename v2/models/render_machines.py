@@ -62,7 +62,14 @@ LAYERS = {
     "tunnel": {"glow": ["glow"], "hood": ["hood"], "tray": ["proto_tray"], "baked": ["proto_baked"], **{"tfan%d" % i: ["fan"] for i in range(6)}},
     "bottle3": {"head": ["head"], "bottle": ["proto_bottle"], "liquid": ["proto_liquid"], "cap": ["proto_cap"], "label": ["proto_label"]},
     "incline": {"sack": ["proto_sack"], **{"cam%d" % i: ["cam"] for i in range(6)}},   # 0°, 30° … 150° (two lobes)
+    "drill": {"head": ["head"], "jaw": ["jaw"], "part": ["part"], "part_done": ["part_done"]},
+    "paint": {"spray": ["spray"], "part": ["proto_part"], "painted": ["proto_painted"], **{"fan%d" % i: ["fan"] for i in range(6)}},
+    "carwash": {"gantry": ["gantry"], "water": ["water"], "air": ["air"], **{"brush%d" % i: ["brush%d" % i] for i in range(6)}},
+    "silo": {"grain_belt": ["grain_belt"], "grain": ["grain"], **{"chain%d" % i: ["chain%d" % i] for i in range(4)}},
+    "seal": {"jaw": ["jaw"], "glow": ["glow"], "bag": ["proto_bag"], "sealed": ["proto_sealed"]},
 }
+# a layer's group without these children (seal: the heater glow is its own layer)
+EXCLUDE = {("seal", "jaw"): ["glow"]}
 # layers that are one node turned: prefix → (node, axis, degrees per frame)
 ROT = {"blades": ("blades", 1, 15), "fly": ("fly", 1, 10), "fan": ("fan", 2, 15), "hook": ("hook", 2, 30),
        "agit": ("agit", 2, 15), "arm": ("arm", 1, -42), "tfan": ("fan", 2, 15), "cam": ("cam", 1, 30)}
@@ -97,6 +104,11 @@ MOVING = {
     "tunnel": ["glow", "hood", "fan", "proto_tray", "proto_baked"],
     "bottle3": ["head", "proto_bottle", "proto_liquid", "proto_cap", "proto_label"],
     "incline": ["proto_sack", "cam"],
+    "drill": ["head", "jaw", "part", "part_done"],
+    "paint": ["fan", "spray"],
+    "carwash": ["gantry", "water", "air"] + ["brush%d" % i for i in range(6)],
+    "silo": ["grain_belt", "grain"] + ["chain%d" % i for i in range(4)],
+    "seal": ["jaw", "glow"],
 }
 
 
@@ -281,6 +293,9 @@ def render_machine(kind):
         if any(n not in N for n in names):
             continue
         show_only(names)
+        for n in EXCLUDE.get((kind, layer), []):
+            for o in tree(N[n]):
+                o.hide_render = True
         if layer == "car_open":
             N["door_l"].location.x -= 0.38
             N["door_r"].location.x += 0.38
@@ -313,7 +328,7 @@ def render_machine(kind):
         # marker empties, and the box of every moving node (for clipping a level)
         if n.startswith("pt_") or n.startswith("proto_") or n in MOVING[kind]:
             out["points"][n] = [round(v, 4) for v in o.matrix_world.translation]
-        if n in MOVING[kind] and kind in ("chem", "shutter", "bottle3", "tunnel"):
+        if n in MOVING[kind] and kind in ("chem", "shutter", "bottle3", "tunnel", "silo"):
             blo, bhi = world_bounds(tree(o))
             out["points"][n + "_lo"] = [round(v, 4) for v in blo]
             out["points"][n + "_hi"] = [round(v, 4) for v in bhi]

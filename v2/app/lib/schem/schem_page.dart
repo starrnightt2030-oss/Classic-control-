@@ -2053,6 +2053,9 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
                 _tool(Icons.undo_rounded, 'تراجع', _undo.isEmpty ? null : _undoAct),
                 _tool(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : _redoAct),
                 if (!diagnosing && (selS != null)) _tool(Icons.tune_rounded, 'الخصائص', () => _props(selS)),
+                // a pilot lamp: pick its colour right here (the lit colour in the simulation too)
+                if (!diagnosing && selS != null && selS.sym == 'lamp')
+                  for (final (k, t) in const [('g', 'أخضر'), ('r', 'أحمر'), ('y', 'أصفر'), ('b', 'أزرق'), ('w', 'أبيض')]) _lampDot(selS, k, t),
                 if (!diagnosing && (selS != null)) _tool(Icons.rotate_90_degrees_cw_rounded, 'لف 90° (R)', _turn),
                 if (!diagnosing && (selS != null)) _tool(Icons.flip_rounded, 'قلب (F)', () => _turn(mirror: true)),
                 if (!diagnosing) _penTool(),
@@ -2078,6 +2081,34 @@ class _SchemPageState extends State<SchemPage> with SingleTickerProviderStateMix
         onPressed: running ? null : _wireSheet,
         style: IconButton.styleFrom(backgroundColor: w != null ? const Color(0x333D8BFF) : null),
         icon: Icon(Icons.palette_outlined, color: running ? CC.line2 : col, size: 26),
+      ),
+    );
+  }
+
+  Widget _lampDot(SPlaced s, String k, String tip) {
+    final on = (s.p['col'] ?? 'g') == k;
+    return Tooltip(
+      message: 'لون اللمبة: $tip',
+      child: InkResponse(
+        onTap: () {
+          if (on) return;
+          _snapshot();
+          s.p['col'] = k;
+          _changed();
+          setState(() {});
+        },
+        radius: 22,
+        child: Container(
+          width: 26,
+          height: 26,
+          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: lampColor(k),
+            border: Border.all(color: on ? Colors.white : Colors.black54, width: on ? 3 : 1.5),
+            boxShadow: on ? [BoxShadow(color: lampColor(k).withValues(alpha: 0.8), blurRadius: 10)] : null,
+          ),
+        ),
       ),
     );
   }

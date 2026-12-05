@@ -217,6 +217,17 @@ class _Lay {
     return 20;
   }
 
+  /// a reversing drive and DOL drives beside it: (K, F, M) each
+  double reversingDol(String k1, String k2, String f, String m, List<(String, String, String)> more) {
+    var x = reversing(k1, k2, f, m);
+    for (final (k, ff, mm) in more) {
+      final kk = mains(k, x);
+      motor(mm, ol(ff, kk, y: 20), y: 27);
+      x += 9;
+    }
+    return x + 4;
+  }
+
   /// reversing drives side by side: (forward K, reverse K, overload, motor) each
   double reversingN(List<(String, String, String, String)> d) {
     supply();
@@ -1094,6 +1105,155 @@ final List<ReadyCircuit> kReady = [
                 ])
               ],
               [Par([[olno('F2')], [olno('F3')], [olno('F4')]]), lamp('H3', 'r')],
+            ]),
+          ])),
+  ReadyCircuit('l_drill', 'خطوط الإنتاج', 'ماكينة تخريم أوتوماتيك بدورة واحدة', 'KA1 بيقفل الملزمة Y1. لما تقفل (B1) البنطة K1 تلف والراس ينزل بـY2 لحد B2، فـKA3 يمسك ويطلّع الراس، ولما يوصل فوق (B3) الدورة تخلص.',
+      () => _make('ماكينة تخريم', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1'), photo('B4'), lsNo('B3')], [no('KA1', '11-14')]]), Par([[nc('KA3', '21-22')], [lsNc('B3')]]), Par([[relay('KA1')], [lamp('H1', 'g')]])],
+              [
+                no('KA1', '21-24'),
+                Par([
+                  [valve('Y1')],
+                  [
+                    reed('B1'),
+                    Par([
+                      [coil('K1')],
+                      [Par([[lsNo('B2')], [no('KA3', '11-14')]]), relay('KA3')],
+                      [nc('KA3', '11-12'), valve('Y2')],
+                    ])
+                  ],
+                ])
+              ],
+            ]),
+          ])),
+  ReadyCircuit('l_paint', 'خطوط الإنتاج', 'كابينة دهان بشفاط وتايمر رش', 'الشفاط K2 من KT3 (تأخير فصل)، والسير بعد KT1. الفوتوسل B1 بيشغّل KA1: السير يقف والرش Y1 شغال لحد ما KT2 يخلص ويشغّل السير.',
+      () => _make('كابينة دهان', (l) => l.dol([('K1', 'F2', 'M1'), ('K2', 'F3', 'M2')]), [
+            olnc('F2'),
+            olnc('F3'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [Par([[start('S1')], [no('KA0', '11-14')]]), relay('KA0')],
+                  [
+                    no('KA0', '21-24'),
+                    Par([
+                      [timer('KT3', 'off', 5)],
+                      [timer('KT1', 'on', 3)],
+                      [photo('B1'), relay('KA1')],
+                      [
+                        tno('KT1'),
+                        Par([
+                          [Par([[nc('KA1', '21-22')], [no('KA1', '11-14'), tno('KT2')]]), no('K2', '13-14'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+                          [no('KA1', '11-14'), Par([[timer('KT2', 'on', 3)], [tnc('KT2'), no('K2', '53-54'), valve('Y1')]])],
+                        ])
+                      ],
+                    ])
+                  ],
+                ])
+              ],
+              [tno('KT3'), Par([[coil('K2')], [lamp('H2', 'b')]])],
+            ]),
+          ])),
+  ReadyCircuit('l_carwash', 'خطوط الإنتاج', 'غسيل عربيات بجسر رايح جاي', 'K1 رايح من B1 لحد B2 ومعاه الفرش K3 والمية Y1، وعند B2 يرجع بـK2 والهوا Y2 لحد B1.',
+      () => _make('غسيل عربيات', (l) => l.reversingDol('K1', 'K2', 'F2', 'M1', [('K3', 'F3', 'M2')]), [
+            olnc('F2'),
+            olnc('F3'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1'), lsNo('B1')], [no('K1', '13-14')]]), lsNc('B2'), nc('K2', '21-22'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+              [Par([[lsNo('B2')], [no('K2', '13-14')]]), lsNc('B1'), nc('K1', '21-22'), Par([[coil('K2')], [lamp('H2', 'b')]])],
+              [no('K1', '53-54'), Par([[coil('K3')], [valve('Y1')]])],
+              [no('K2', '53-54'), valve('Y2')],
+            ]),
+          ], mech: [['K1', 'K2']])),
+  ReadyCircuit('l_silo', 'خطوط الإنتاج', 'صومعة غلال: الكوز قبل السير', 'الكوز K2 من KT2 (تأخير فصل)، والسير K1 بعد KT1 ومن نقطة K2. عوامة الامتلاء B1 بتفصل KA0.',
+      () => _make('صومعة غلال', (l) => l.dol([('K1', 'F2', 'M1'), ('K2', 'F3', 'M2')]), [
+            Par([
+              [
+                olnc('F2'),
+                olnc('F3'),
+                Par([
+                  [
+                    stop('S0'),
+                    Par([
+                      [Par([[start('S1')], [no('KA0', '11-14')]]), floatNc('B1'), relay('KA0')],
+                      [
+                        no('KA0', '21-24'),
+                        Par([
+                          [timer('KT2', 'off', 4)],
+                          [timer('KT1', 'on', 3)],
+                          [tno('KT1'), no('K2', '13-14'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+                        ])
+                      ],
+                    ])
+                  ],
+                  [tno('KT2'), Par([[coil('K2')], [lamp('H2', 'g')]])],
+                ])
+              ],
+              [floatNo('B1'), lamp('H3', 'y')],
+            ]),
+          ])),
+  ReadyCircuit('l_seal', 'خطوط الإنتاج', 'لحام أكياس بتايمر', 'الفوتوسل B1 بيوقف السير ويقفل الفك Y1. لما الفك يقفل (B2) السخان Y2 شغال لحد ما KT1 يخلص ويشغّل KA2 اللي بيفتح الفك ويشغّل السير.',
+      () => _make('لحام أكياس', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA0', '11-14')]]), relay('KA0')],
+              [
+                no('KA0', '21-24'),
+                Par([
+                  [Par([[nc('KA1', '21-22')], [no('KA1', '11-14'), no('KA2', '21-24')]]), Par([[coil('K1')], [lamp('H1', 'g')]])],
+                  [photo('B1'), relay('KA1')],
+                  [
+                    no('KA1', '11-14'),
+                    Par([
+                      [nc('KA2', '21-22'), valve('Y1')],
+                      [Par([[no('KA2', '11-14')], [reed('B2'), tno('KT1')]]), relay('KA2')],
+                      [reed('B2'), Par([[timer('KT1', 'on', 2)], [tnc('KT1'), Par([[valve('Y2')], [lamp('H2', 'y')]])]])],
+                    ])
+                  ],
+                ])
+              ],
+            ]),
+          ])),
+  ReadyCircuit('l_jam', 'خطوط الإنتاج', 'سير بإنذار تكدس', 'نقطة الفوتوسل B1 المقفولة بتوقف السير، والمفتوحة بتشغّل KT1 (تأخير توصيل 6 ثواني) للإنذار H2.',
+      () => _make('سير بإنذار تكدس', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            stop('S0'),
+            Par([
+              [Par([[start('S1')], [no('KA0', '11-14')]]), relay('KA0')],
+              [
+                no('KA0', '21-24'),
+                Par([
+                  [lsNc('B1'), Par([[coil('K1')], [lamp('H1', 'g')]])],
+                  [photo('B1'), Par([[timer('KT1', 'on', 6)], [tno('KT1'), lamp('H2', 'r')]])],
+                ])
+              ],
+            ]),
+          ])),
+  ReadyCircuit('l_cure', 'خطوط الإنتاج', 'فرن معالجة بدورة وقت', 'KT1 تهوية قبل السخانات، وKT2 وقت المعالجة وبيفك KA1، وKT3 (تأخير فصل) بيكمّل المروحة.',
+      () => _make('فرن بدورة وقت', (l) => l.dol([('K1', 'F2', 'M1')]), [
+            olnc('F2'),
+            Par([
+              [
+                stop('S0'),
+                Par([
+                  [Par([[start('S1')], [no('KA1', '11-14')]]), tnc('KT2'), relay('KA1')],
+                  [
+                    no('KA1', '21-24'),
+                    Par([
+                      [timer('KT3', 'off', 6)],
+                      [timer('KT1', 'on', 3)],
+                      [tno('KT1'), Par([[timer('KT2', 'on', 15)], [no('K1', '13-14'), const E('thermo_nc', 'B1'), Par([[const E('heat', 'E1')], [lamp('H1', 'y')]])]])],
+                    ])
+                  ],
+                ])
+              ],
+              [tno('KT3'), Par([[coil('K1')], [lamp('H2', 'g')]])],
             ]),
           ])),
 ];

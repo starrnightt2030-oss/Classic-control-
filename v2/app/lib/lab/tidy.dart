@@ -19,7 +19,11 @@ int _dirIndex(Offset d) {
 
 /// Re-route the wires of [doc] (all of them, or those in [only]). Returns how many
 /// wires got a new route; a wire with no way round the parts keeps its old one.
-int tidyWires(LabDoc doc, {Set<int>? only}) {
+///
+/// With [ducts] (closed-panel training) the wires are laid the way they go into the
+/// trunking: out of the terminal by the shortest way into a duct, along the ducts, and
+/// out again to the other terminal; runs over the bare plate cost much more.
+int tidyWires(LabDoc doc, {Set<int>? only, List<Rect>? ducts}) {
   const g = kTidyPitch;
   // the search area: the parts with room round them, kept on the board (a big,
   // mostly empty plate would only slow the search down)
@@ -50,6 +54,22 @@ int tidyWires(LabDoc doc, {Set<int>? only}) {
     }
   }
   bool inside(int x, int y) => x >= 0 && y >= 0 && x < cols && y < rows;
+
+  // the trunking: 1 = inside a duct, 2 = bare plate (expensive), 0 = elsewhere (bench)
+  Uint8List? lane;
+  if (ducts != null && ducts.isNotEmpty) {
+    lane = Uint8List(n);
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        final o = Offset(x * g + ox, y * g + oy);
+        if (ducts.any((r) => r.deflate(2).contains(o))) {
+          lane[y * cols + x] = 1;
+        } else if (o.dx < doc.plateW) {
+          lane[y * cols + x] = 2;
+        }
+      }
+    }
+  }
 
   // the first cell clear of every part, leaving the terminal straight out of its own
   // part (and the blocks clipped on it); a neighbour in the way: try the other sides
@@ -121,7 +141,7 @@ int tidyWires(LabDoc doc, {Set<int>? only}) {
     var score = 0;
     for (final i in seq) {
       final (ea, eb) = exits[i]!;
-      final r = _search(cols, rows, blocked, used, ea, eb, heading(ea.$3), (heading(eb.$3) + 2) % 4);
+      final r = _search(cols, rows, blocked, used, ea, eb, heading(ea.$3), (heading(eb.$3) + 2) % 4, lane);
       if (r == null) {
         score += 100000;
         continue;
@@ -161,7 +181,8 @@ int tidyWires(LabDoc doc, {Set<int>? only}) {
 /// A* over (cell, heading): each step costs 1, a bend 8, running along a wire
 /// already laid the same way 30 (so wires lie side by side), crossing one 2.
 (List<(int, int)>, int)? _search(
-    int cols, int rows, Uint8List blocked, Uint8List used, (int, int, List<(int, int)>) s, (int, int, List<(int, int)>) t, int d0, int dEnd) {
+    int cols, int rows, Uint8List blocked, Uint8List used, (int, int, List<(int, int)>) s, (int, int, List<(int, int)>) t, int d0, int dEnd,
+    [Uint8List? lane]) {
   final n = cols * rows;
   const inf = 1 << 30;
   final cost = Int32List(n * 4)..fillRange(0, n * 4, inf);
@@ -203,8 +224,15 @@ int tidyWires(LabDoc doc, {Set<int>? only}) {
       final horiz = nd % 2 == 0;
       final u = used[nc];
       var step = 1 + (nd != d ? 12 : 0);
-      if (u & (horiz ? 1 : 2) != 0) step += 30;
-      if (u & (horiz ? 2 : 1) != 0) step += 2;
+      final ln = lane == null ? 0 : lane[nc];
+      if (ln == 1) {
+        // in the trunking wires lie in a bundle: side by side is cheap, crossing free
+        if (u & (horiz ? 1 : 2) != 0) step += 3;
+      } else {
+        if (ln == 2) step += 6; // over the bare plate: only the short way in and out
+        if (u & (horiz ? 1 : 2) != 0) step += 30;
+        if (u & (horiz ? 2 : 1) != 0) step += 2;
+      }
       if (nc == goal && nd != dEnd) step += 12;
       final ns = nc * 4 + nd;
       final c = cost[st] + step;

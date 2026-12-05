@@ -480,11 +480,14 @@ class Tank2Plant extends Plant {
   @override
   String get key => 'tank2';
   double level = 0.5;
+
+  /// the factory's steady draw (level per second); the closed panel's slider sets it
+  double draw = 0.025;
   @override
   void step(double dt, PlantIo io) {
     final fill = (io.motor('M1').abs() + io.motor('M2').abs()) * 0.07;
     final was = level;
-    level = (level + (fill - 0.025) * dt).clamp(0.0, 1.0).toDouble();
+    level = (level + (fill - draw) * dt).clamp(0.0, 1.0).toDouble();
     if (was < 0.85 && level >= 0.85) bump('مرات اتملا');
     put(io, 'B1', level >= 0.25);
     put(io, 'B2', level >= 0.85);

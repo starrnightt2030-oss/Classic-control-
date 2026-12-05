@@ -20,7 +20,7 @@ class Placed {
   /// size as drawn in the catalogue (before the user's resize)
   Size get baseSize {
     if (def == 'din_rail') return Size(len, 35);
-    if (def == 'duct') return Size(len, 40);
+    if (def == 'duct') return p['vert'] == true ? Size(40, len) : Size(len, 40);
     if (d.engine == 'motor' || d.engine == 'motor1') return const Size(MotorPlate.w, MotorPlate.h);
     return d.frame;
   }
@@ -107,6 +107,16 @@ class LabDoc {
   double get totalW => plateW + (benchW > 0 ? benchGap + benchW : 0);
   Rect get plateRect => Rect.fromLTWH(0, 0, plateW, plateH);
   Rect? get benchRect => benchW > 0 ? Rect.fromLTWH(plateW + benchGap, 0, benchW, plateH) : null;
+
+  /// closed-panel training (production lines): '' = an ordinary plate; 'closed' = the
+  /// cabinet's door shut, run from the switches on it; 'open' = door open, wiring
+  String cab = '';
+
+  /// the wires laid in the trunking and its covers on (closed-panel training)
+  bool ducted = false;
+
+  /// the trunking runs on the plate (mm)
+  List<Rect> get ductRects => [for (final p in parts) if (p.def == 'duct') p.rect];
 
   /// control-panel door on the bench: holes for pushbuttons, lamps and the siren (0 = none)
   double doorH = 0;
@@ -301,6 +311,8 @@ class LabDoc {
         'plate': [plateW, plateH],
         'bench': benchW,
         if (doorH > 0) 'door': doorH,
+        if (cab.isNotEmpty) 'cab': cab,
+        if (ducted) 'ducted': true,
         if (mech.isNotEmpty) 'mech': mech,
         'parts': [for (final p in parts) p.toJson()],
         'wires': [for (final w in wires) w.toJson()],
@@ -315,6 +327,8 @@ class LabDoc {
       d.plateH = (pl[1] as num).toDouble();
       d.benchW = (j['bench'] as num?)?.toDouble() ?? 0;
       d.doorH = (j['door'] as num?)?.toDouble() ?? 0;
+      d.cab = (j['cab'] as String?) ?? '';
+      d.ducted = j['ducted'] == true;
       for (final m in (j['mech'] as List? ?? const [])) {
         d.mech.add((m as List).cast<String>());
       }

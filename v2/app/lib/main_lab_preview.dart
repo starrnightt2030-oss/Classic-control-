@@ -26,6 +26,6 @@ void main() {
         ? const LinesPage()
         : q['page'] == 'schem'
         ? SchemPage(demo: int.tryParse(q['demo'] ?? '') ?? 0)
-        : LabPage(demo: int.tryParse(q['demo'] ?? '') ?? 0, exercise: q['ex']),
+        : LabPage(demo: int.tryParse(q['demo'] ?? '') ?? 0, exercise: q['ex'], cabinet: q['cab'] == '1'),
   ));
 }

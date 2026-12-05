@@ -24,6 +24,7 @@ import '../schem/model.dart' show SchemDoc;
 import '../schem/sheet_paint.dart';
 import '../schem/symbols.dart' show kG;
 import '../sim/circuits.dart';
+import 'cabinet.dart';
 import 'catalog.dart';
 import 'machine_sprites.dart';
 import 'exam.dart';
@@ -57,12 +58,17 @@ class LabPage extends StatefulWidget {
   /// a circuit converted from the student's own schematic, and that schematic
   final Circuit? custom;
   final SchemDoc? customSheet;
-  const LabPage({super.key, this.demo = 0, this.exercise, this.wired = false, this.exam, this.examName = '', this.custom, this.customSheet});
+
+  /// the production line [exercise] as a closed panel: door shut at the start, wired
+  /// inside, the wires laid into the trunking, run from the door
+  final bool cabinet;
+  const LabPage(
+      {super.key, this.demo = 0, this.exercise, this.wired = false, this.exam, this.examName = '', this.custom, this.customSheet, this.cabinet = false});
   @override
   State<LabPage> createState() => _LabPageState();
 }
 
-class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
+class _LabPageState extends State<LabPage> with TickerProviderStateMixin {
   LabDoc doc = LabDoc();
   bool ready = false;
   final tc = TransformationController();
@@ -177,6 +183,22 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
 
   bool get running => sim != null;
 
+  // closed-panel training: the door (1 = shut) and the trunking covers (1 = on)
+  late final AnimationController _doorAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 950))..addListener(_redraw);
+  late final AnimationController _coverAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..addListener(_redraw);
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _cab => doc.cab.isNotEmpty;
+  bool get _shut => doc.cab == 'closed';
+
+  /// the door fully shut: the wiring is out of sight (the cables to the bench show)
+  bool get _hideWiring => _cab && _doorAnim.value > 0.999;
+
+  /// the factory's draw from the water tank (tank lines), 0…1
+  double _draw = 0.5;
+
   @override
   void initState() {
     super.initState();
@@ -192,6 +214,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void dispose() {
     AudioService.instance.stopLoops();
     _ticker.dispose();
+    _doorAnim.dispose();
+    _coverAnim.dispose();
     _examTimer?.cancel();
     _save?.cancel();
     _edgePan?.cancel();
@@ -207,7 +231,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     _chain = prefs.getBool('lab_chain') ?? false;
     final exId = widget.exam?.circuitId ?? widget.exercise;
     final c = widget.custom ?? (exId == null ? null : circuitById(exId));
-    if (c != null) ex = buildExercise(c);
+    if (c != null) ex = widget.cabinet ? buildCabinet(c) : buildExercise(c);
     final s = widget.demo > 0 || widget.wired || widget.exam != null ? null : prefs.getString(_storeKey);
     LabDoc d;
     try {
@@ -222,12 +246,20 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     } catch (_) {
       d = emptyPanel();
     }
+    if (widget.cabinet && d.cab.isEmpty) d = ex!.doc; // an old save from before the cabinet
+    _doorAnim.value = d.cab == 'closed' ? 1 : 0;
+    _coverAnim.value = d.ducted ? 1 : 0;
     setState(() {
       doc = d;
       ready = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fit();
+      if (_cab) {
+        _toast(_shut
+            ? 'اللوحة مقفولة. افتحها من المقبض اللي على يمين الباب، ووصّل جوّاها حسب المخطط.'
+            : 'اللوحة مفتوحة: كمّل التوصيل، وبعدين دخّل الأسلاك في التراك واقفلها.');
+      }
       if (widget.demo == 1) {
         Future<void>.delayed(const Duration(milliseconds: 600), () {
           _power();
@@ -236,7 +268,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         });
       }
       if (widget.demo == 2) setState(() => libOpen = true);
-      if (ex != null) setState(() => schemOpen = true);
+      if (ex != null && !_shut) setState(() => schemOpen = true);
       if (widget.exam != null) _startExam();
       if (ex != null && widget.wired) {
         _demoWired = true;
@@ -259,10 +291,37 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         });
       }
       if (widget.demo == 3 || widget.demo == 4 || widget.demo == 5 || widget.demo == 7) Future<void>.delayed(const Duration(milliseconds: 600), _power);
+      // closed-panel previews: 8 open and wired, 9 wires in the trunking, 10 shut and running
+      if (_cab && widget.demo >= 8 && widget.demo <= 10) {
+        _addSolution();
+        doc.cab = 'open';
+        _doorAnim.value = 0;
+        schemOpen = false;
+        if (widget.demo >= 9) {
+          tidyWires(doc, ducts: doc.ductRects);
+          doc.ducted = true;
+          _coverAnim.value = 1;
+        }
+        if (widget.demo == 10) {
+          doc.cab = 'closed';
+          _doorAnim.value = 1;
+          Future<void>.delayed(const Duration(milliseconds: 600), () {
+            _power();
+            final start = doc.byId('S1') != null ? 'S1' : null;
+            if (start != null) {
+              sim?.actuate(start, 'press', true);
+              Future<void>.delayed(const Duration(milliseconds: 400), () => sim?.actuate(start, 'press', false));
+            }
+          });
+        }
+        setState(() {});
+      }
     });
   }
 
-  String get _storeKey => widget.custom != null ? 'lab_ex_custom' : (widget.exercise == null ? _prefKey : 'lab_ex_${widget.exercise}');
+  String get _storeKey => widget.custom != null
+      ? 'lab_ex_custom'
+      : (widget.exercise == null ? _prefKey : (widget.cabinet ? 'lab_cab_${widget.exercise}' : 'lab_ex_${widget.exercise}'));
 
   void _persist() {
     // the wired demonstration does not overwrite the student's own saved work
@@ -375,7 +434,13 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     _demoWired = false;
     _usedSolution = false;
     _snapshot();
-    doc = buildExercise(e.circuit).doc;
+    doc = (widget.cabinet ? buildCabinet(e.circuit) : buildExercise(e.circuit)).doc;
+    if (_cab) {
+      // a fresh start of the closed panel: open, so the wiring can begin
+      doc.cab = 'open';
+      _doorAnim.value = 0;
+      _coverAnim.value = 0;
+    }
     _tracked.clear();
     tasksDone.clear();
     _changed();
@@ -486,6 +551,14 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   }
 
   bool _editable({bool warn = true}) {
+    if (_shut) {
+      if (warn) _toast('اللوحة مقفولة. افتحها الأول من المقبض اللي على الباب.');
+      return false;
+    }
+    if (_cab && doc.ducted && !running) {
+      if (warn) _toast('الأسلاك جوه التراك والغطيان مقفولة. دوس «شيل غطيان التراك» عشان تعدّل.');
+      return false;
+    }
     if (_inExam) {
       if (warn) _toast('في الامتحان التعديل ممنوع: شغّل واضغط الضواغط وقِس فقط.');
       return false;
@@ -579,6 +652,8 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   List<Placed> _drawOrder() {
     int rank(Placed p) => p.structural ? 0 : ((p.def == 'aux' || p.def == 'ptimer') ? 1 : (p.def == 'ol' ? 3 : 2));
     final l = [...doc.parts]..sort((a, b) => rank(a).compareTo(rank(b)));
+    // the door shut: its devices are on its front, not on the open door on the bench
+    if (_shut) l.removeWhere((p) => onDoor(doc, p));
     return l;
   }
 
@@ -598,6 +673,10 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
   void _down(PointerDownEvent e) {
     _touch = e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
     final mm = e.localPosition / kPx;
+    if (_cab && _doorAnim.isAnimating) return;
+    if (_shut) return _doorDown(e, mm);
+    // the wires laid in the trunking: hands off the wiring (switches, meter still work)
+    if (_cab && doc.ducted && !running && !meter) return;
     // in an exam the panel is read-only: off power only the meter's probes work
     if (_inExam && !running && (!meter || _termAt(mm) == null)) return;
     if (running) {
@@ -1776,6 +1855,294 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         : 'اتنسق $n سلك، و$left سلك ملقتلوش طريق فساب زي ما هو.');
   }
 
+  // --------------------------------------------------------------- closed panel
+  /// a touch on the shut door: its handle, the main isolator, the devices on its front;
+  /// the machine and motors on the bench still answer while the line runs
+  void _doorDown(PointerDownEvent e, Offset mm) {
+    final f = cabinetFront(doc);
+    if (f.handle.inflate(10).contains(mm)) return _openCabinet();
+    if (f.isolator.inflate(6).contains(mm)) return _power();
+    for (final x in f.faces.entries) {
+      if (!x.value.inflate(8).contains(mm)) continue;
+      final p = doc.byId(x.key);
+      if (p == null) return;
+      if (!running) {
+        AudioService.instance.sfx('pushbutton_click');
+        _toast('مفيش كهربا: لفّ مفتاح العزل الرئيسي (الأصفر) على I الأول.');
+        return;
+      }
+      _runPress(p, e.pointer, true, mm);
+      return;
+    }
+    if (running) {
+      final p = _partAt(mm);
+      if (p != null && p.x >= doc.plateW) _runPress(p, e.pointer, true, mm);
+    }
+  }
+
+  void _openCabinet() {
+    if (running) {
+      AudioService.instance.sfx('soft_fail');
+      _toast('افصل مفتاح العزل الأول: الباب مربوط بمفتاح العزل ومايتفتحش والكهربا واصلة.');
+      return;
+    }
+    AudioService.instance.sfx('estop_latch');
+    setState(() {
+      doc.cab = 'open';
+      schemOpen = ex != null;
+    });
+    _doorAnim.reverse(from: 1);
+    _persist();
+    _toast(doc.ducted
+        ? 'اللوحة مفتوحة. الأسلاك جوه التراك: شيل الغطيان لو عايز تعدّل.'
+        : 'اللوحة مفتوحة: الضهر فيه القواطع والكونتاكتورات، والباب المفتوح على المنضدة فيه ضهر الضواغط واللمبات. وصّل براحتك وجرّب.');
+  }
+
+  Future<void> _closeCabinet() async {
+    if (running) {
+      AudioService.instance.sfx('soft_fail');
+      return _toast('افصل التغذية الأول، وبعدين اقفل الباب.');
+    }
+    final e = ex;
+    if (e != null && !doc.toLab().wiringDiff(e.reference).ok) {
+      AudioService.instance.sfx('soft_fail');
+      _toast('التوصيل لسه مش مطابق للمخطط. صلّحه الأول، وبعدين اقفل اللوحة.');
+      _checkWiring();
+      return;
+    }
+    if (!doc.ducted) {
+      AudioService.instance.sfx('soft_fail');
+      return _toast('الأسلاك لسه سايبة برة التراك. دوس «دخّل الأسلاك في التراك» الأول عشان الباب يقفل عليها.');
+    }
+    AudioService.instance.sfx('ui_whoosh');
+    setState(() {
+      selPart = null;
+      selWire = null;
+      pending = null;
+      meter = false;
+      probeRed = null;
+      probeBlack = null;
+      schemOpen = false;
+      libOpen = false;
+    });
+    await _doorAnim.forward(from: 0);
+    if (!mounted) return;
+    AudioService.instance.sfx('estop_latch');
+    setState(() => doc.cab = 'closed');
+    _persist();
+    _toast('اللوحة اتقفلت. لفّ مفتاح العزل على I، وشغّل الخط من ضواغط الباب.');
+  }
+
+  /// lay every wire into the trunking and put the covers on
+  void _ductWires() {
+    if (doc.ducted) return;
+    if (running) return _toast('افصل التغذية الأول، وبعدين رتّب الأسلاك.');
+    if (doc.wires.isEmpty) return _toast('وصّل الأول، وبعدين دخّل الأسلاك في التراك.');
+    _snapshot();
+    final n = tidyWires(doc, ducts: doc.ductRects);
+    if (n == 0) {
+      _undo.removeLast();
+      return _toast('معرفتش أدخّل الأسلاك في التراك. جرّب تاني بعد ما تراجع التوصيل.');
+    }
+    doc.ducted = true;
+    selWire = null;
+    AudioService.instance.sfx('ui_whoosh');
+    _coverAnim.forward(from: 0);
+    _changed();
+    final left = doc.wires.length - n;
+    _toast(left == 0 ? 'الأسلاك اتسحبت جوه التراك واتقفل عليها الغطا ($n سلك). دلوقتي تقدر تقفل اللوحة.' : 'دخل $n سلك التراك، و$left سلك ملقاش طريق فساب زي ما هو.');
+  }
+
+  void _unductWires() {
+    if (!doc.ducted) return;
+    if (running) return _toast('افصل التغذية الأول.');
+    _snapshot();
+    doc.ducted = false;
+    AudioService.instance.sfx('ui_whoosh');
+    _coverAnim.reverse(from: 1);
+    _changed();
+    _toast('الغطيان اتشالت: تقدر تعدّل التوصيل، وبعدين دخّل الأسلاك تاني.');
+  }
+
+  /// the circuit's labels for the door devices ("تشغيل", "عطل"…)
+  Map<String, String>? _labels;
+  String _labelOf(String id) {
+    _labels ??= {
+      for (final spec in ex?.circuit.parts ?? const <PartSpec>[])
+        if (spec() case final c when c.p['lb'] is String) c.id: c.p['lb'] as String
+    };
+    return _labels![id] ?? '';
+  }
+
+  /// the shut door, swinging open on its hinges (right edge) as [_doorAnim] runs down
+  List<Widget> _doorLayer() {
+    final f = cabinetFront(doc);
+    final v = Curves.easeInOutCubic.transform(_doorAnim.value);
+    final full = _doorAnim.value > 0.999;
+    final l = sim;
+    final n = l?.nets;
+    double vac(String a, String b) => n?.vAcross(a, b) ?? 0;
+    final phases = [for (final ph in const ['L1', 'L2', 'L3']) vac('X0.$ph', 'X0.N') > 100];
+    final volts = vac('X0.L1', 'X0.L2');
+    var amps = 0.0;
+    for (final c in l?.comps ?? const <Comp>[]) {
+      if (c.type == 'motor' || c.type == 'motor1') amps += c.s.current;
+    }
+    final bench = [
+      for (final p in doc.parts)
+        if (!p.structural && p.x >= doc.plateW && !onDoor(doc, p) && (p.d.engine.startsWith('motor') || p.d.machine != null)) p.rect.topCenter + const Offset(0, 4)
+    ];
+    final title = 'لوحة ${ex?.circuit.short ?? 'التحكم'}';
+    Widget meter(Rect r, String sprite, double value, double max, String unit) {
+      final i = Sprites.of(sprite);
+      final h = i == null ? r.height : r.width * i.hMm / i.wMm;
+      return Positioned(
+        left: r.left * kPx,
+        top: (r.center.dy - h / 2) * kPx,
+        width: r.width * kPx,
+        height: h * kPx,
+        child: Stack(fit: StackFit.expand, children: [
+          if (i != null) Image.asset(i.asset, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+          CustomPaint(painter: MeterDialPainter(value, max, unit)),
+        ]),
+      );
+    }
+
+    final door = Stack(clipBehavior: Clip.none, children: [
+      Positioned.fill(
+          child: CustomPaint(
+              painter: CabinetDoorPainter(doc, f, title, phases: phases, isoOn: running, cableTo: full ? bench : const []))),
+      meter(f.voltmeter, 'voltmeter', volts, 500, 'V'),
+      meter(f.ammeter, 'ammeter', amps, 60, 'A'),
+      for (final x in f.faces.entries)
+        if (doc.byId(x.key) case final p?) ..._doorFace(p, x.value),
+    ]);
+    final m = Matrix4.identity()
+      ..setEntry(3, 2, 0.0007)
+      ..rotateY((1 - v) * math.pi * 0.47);
+    return [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: Opacity(
+            opacity: (v * 2.5).clamp(0.0, 1.0).toDouble(),
+            child: Transform(transform: m, origin: Offset(f.door.right * kPx, 0), child: door),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// a door device as seen from the front: its face in the door, lit, pressed or turned
+  List<Widget> _doorFace(Placed p, Rect r) {
+    final c = sim?.byId(p.id);
+    final eng = p.d.engine;
+    Widget img = Image.asset(p.d.info?.asset ?? '', fit: BoxFit.contain, filterQuality: FilterQuality.medium);
+    if (eng == 'lamp' && p.p['col'] == 'b') {
+      img = ColorFiltered(colorFilter: const ColorFilter.matrix([1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0]), child: img);
+    }
+    if (eng == 'sel') img = Transform.rotate(angle: (c?.s.pos ?? 0) != 0 ? 0.7 : -0.7, child: img);
+    if (c != null && c.s.pr) {
+      img = Transform.scale(scale: 0.92, child: ColorFiltered(colorFilter: const ColorFilter.mode(Color(0x38000000), BlendMode.srcATop), child: img));
+    }
+    final lit = eng == 'lamp' && c != null && c.s.v > c.num_('V') * 0.6 && !c.s.dead && c.s.fault != 'lamp_dead';
+    final col = switch (p.p['col'] ?? p.d.params['col']) {
+      'r' => const Color(0xFFFF3B30),
+      'y' => const Color(0xFFFFC21A),
+      'b' => const Color(0xFF3D8BFF),
+      _ => const Color(0xFF2FE07A)
+    };
+    final lens = r.width * 0.62 * kPx;
+    final lb = _labelOf(p.id);
+    final tag = [
+      if (eng == 'estop' && c != null && c.s.lat) 'مضغوط',
+      if (eng == 'sel') (c?.s.pos ?? 0) != 0 ? '1' : '0',
+    ];
+    return [
+      Positioned(left: r.left * kPx, top: r.top * kPx, width: r.width * kPx, height: r.height * kPx, child: img),
+      if (lit)
+        Positioned(
+          left: r.center.dx * kPx - lens / 2,
+          top: r.center.dy * kPx - lens / 2,
+          width: lens,
+          height: lens,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(colors: [Colors.white.withValues(alpha: 0.95), col, col.withValues(alpha: 0.85)], stops: const [0, 0.45, 1]),
+              boxShadow: [BoxShadow(color: col.withValues(alpha: 0.85), blurRadius: 60, spreadRadius: 12), BoxShadow(color: col.withValues(alpha: 0.6), blurRadius: 16)],
+            ),
+          ),
+        ),
+      Positioned(
+        left: (r.center.dx - 40) * kPx,
+        width: 80 * kPx,
+        top: (r.bottom + 5) * kPx,
+        child: Center(
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 2.4 * kPx, vertical: 0.4 * kPx),
+            decoration: BoxDecoration(color: const Color(0xFFF7F8F9), borderRadius: BorderRadius.circular(1.5 * kPx), border: Border.all(color: const Color(0xFF8E969D), width: 0.5 * kPx)),
+            child: Text([p.id, if (lb.isNotEmpty) lb, ...tag].join(' · '),
+                textDirection: TextDirection.rtl, style: TextStyle(fontSize: 5 * kPx, fontWeight: FontWeight.w700, color: const Color(0xFF1B1F24), height: 1.2)),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  String _cabStatus() {
+    if (_shut) {
+      return running ? 'شغّل الخط من ضواغط الباب · مفتاح العزل بيفصل كل حاجة' : 'اللوحة مقفولة: افتحها من المقبض، أو لفّ مفتاح العزل وجرّبها من الباب';
+    }
+    if (doc.ducted) return 'الأسلاك جوه التراك: اقفل اللوحة وشغّل الخط من الباب';
+    if (running) return 'بتجرّب واللوحة مفتوحة: خلي بالك من الأطراف اللي عليها جهد';
+    return 'وصّل براحتك وجرّب، وبعدين «دخّل الأسلاك في التراك» واقفل اللوحة';
+  }
+
+  /// the closed-panel steps, as labelled buttons in the toolbar
+  List<Widget> _cabTools() {
+    Widget b(IconData i, String t, VoidCallback onTap, Color col) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+                backgroundColor: col.withValues(alpha: 0.2),
+                foregroundColor: col,
+                side: BorderSide(color: col.withValues(alpha: 0.7)),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12)),
+            onPressed: onTap,
+            icon: Icon(i, size: 18),
+            label: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        );
+    if (_shut) return [b(Icons.lock_open_rounded, 'افتح اللوحة', _openCabinet, CC.amber)];
+    return [
+      if (!doc.ducted && doc.wires.isNotEmpty) b(Icons.cable_rounded, 'دخّل الأسلاك في التراك', _ductWires, CC.cyan),
+      if (doc.ducted) b(Icons.layers_clear_rounded, 'شيل غطيان التراك', _unductWires, CC.muted),
+      b(Icons.lock_rounded, 'اقفل اللوحة', _closeCabinet, CC.green),
+    ];
+  }
+
+  /// the factory's draw on the water tank (tank lines with a closed panel)
+  Widget? _drawPanel(double bottom) {
+    if (!_cab || !doc.parts.any((p) => p.d.machine == 'tank2')) return null;
+    return Positioned(
+      left: 12,
+      bottom: bottom + 84,
+      width: 300,
+      child: Glass(
+        radius: 18,
+        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        child: Row(children: [
+          const Icon(Icons.water_drop_outlined, size: 18, color: CC.cyan),
+          const SizedBox(width: 6),
+          const Text('سحب المصنع', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Expanded(child: Slider(value: _draw, onChanged: (x) => setState(() => _draw = x))),
+          SizedBox(width: 38, child: Text('${(_draw * 100).round()}%', style: const TextStyle(fontFamily: CC.mono, fontSize: 12.5))),
+        ]),
+      ),
+    );
+  }
+
   // --------------------------------------------------------------- simulation
   void _power() {
     if (running) {
@@ -1811,6 +2178,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     flows = l.flowPaths();
     _refreshIssues(force: true);
     if (!_ticker.isActive) _ticker.start();
+    if (_cab && !_shut) _toast('بتجرّب واللوحة مفتوحة: متلمسش أطراف عليها جهد.');
   }
 
   void _tick(Duration now) {
@@ -1822,6 +2190,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
     if (flash.isNotEmpty && _clock > _flashUntil) flash = {};
     final l = sim;
     if (l != null) {
+      if (_cab && l.plants['W1'] is Tank2Plant) (l.plants['W1']! as Tank2Plant).draw = 0.05 * _draw;
       l.step(dt);
       _handle(l.drain());
       _sounds(l);
@@ -2928,7 +3297,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                   if (!p.structural) _partWidget(p),
                 if (doc.mech.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: InterlockPainter(doc)))),
                 // the wires themselves: a layer of its own, repainted only when they change
-                Positioned.fill(
+                if (!_hideWiring) Positioned.fill(
                   child: IgnorePointer(
                     child: RepaintBoundary(
                       child: CustomPaint(
@@ -2938,7 +3307,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     ),
                   ),
                 ),
-                Positioned.fill(
+                if (!_hideWiring) Positioned.fill(
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: WirePainter(
@@ -2957,7 +3326,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                     ),
                   ),
                 ),
-                Positioned.fill(
+                if (_cab && _coverAnim.value > 0)
+                  Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: DuctCoverPainter(doc.ductRects, Curves.easeInOut.transform(_coverAnim.value))))),
+                if (!_hideWiring) Positioned.fill(
                     child: IgnorePointer(
                         child: CustomPaint(
                             painter: TermPainter(doc, pending ?? _wireFrom, !running && !meter, _hiddenTerms(),
@@ -2965,6 +3336,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 if (!running && selWire != null && selWire! < doc.wires.length && doc.termPos(doc.wires[selWire!].a) != null && doc.termPos(doc.wires[selWire!].b) != null)
                   Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _BendHandles(_routeOf(doc.wires[selWire!]), doc.wires[selWire!].pts.isEmpty ? _curveMid(selWire!) : null)))),
                 if (fx.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: FxPainter(fx, _clock)))),
+                if (_cab && _doorAnim.value > 0.001) ..._doorLayer(),
                 Positioned.fill(
                   child: Listener(
                     behavior: HitTestBehavior.translucent,
@@ -3576,7 +3948,9 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    pending != null
+                    _cab && pending == null && _wireFrom == null && flash.isEmpty
+                        ? _cabStatus()
+                        : pending != null
                         ? 'اختر الطرف الثاني للسلك (حرّك الشاشة براحتك) · اضغط نفس الطرف للإلغاء'
                         : running
                             ? (flash.isNotEmpty
@@ -3637,6 +4011,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
         child: _library(),
       ),
       if (meter) _meterPanel(bottom),
+      if (_drawPanel(bottom) case final w?) w,
       if (ex != null) _schemPanel(top, bottom),
       // bottom toolbar
       Positioned(
@@ -3650,11 +4025,12 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (_cab) ..._cabTools(),
                 if (ex != null) _tool(Icons.schema_outlined, 'المخطط والمهام', () => setState(() => schemOpen = !schemOpen), active: schemOpen),
-                if (ex != null) _tool(Icons.fact_check_outlined, 'فحص التوصيل', _checkWiring),
-                _tool(Icons.add_rounded, 'المكونات', () => setState(() => libOpen = !libOpen), active: libOpen),
-                _colorTool(),
-                _tool(Icons.link_rounded, _chain ? 'توصيل متتابع: يعمل' : 'توصيل متتابع', () {
+                if (ex != null && !_shut) _tool(Icons.fact_check_outlined, 'فحص التوصيل', _checkWiring),
+                if (!_cab) _tool(Icons.add_rounded, 'المكونات', () => setState(() => libOpen = !libOpen), active: libOpen),
+                if (!_shut) _colorTool(),
+                if (!_shut) _tool(Icons.link_rounded, _chain ? 'توصيل متتابع: يعمل' : 'توصيل متتابع', () {
                   setState(() => _chain = !_chain);
                   SharedPreferences.getInstance().then((p) => p.setBool('lab_chain', _chain));
                   _toast(_chain
@@ -3662,7 +4038,7 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                       : 'التوصيل المتتابع متوقف.');
                 }, active: _chain),
                 _PowerButton(on: running, onTap: _power),
-                _tool(Icons.speed_rounded, 'جهاز القياس', () => setState(() {
+                if (!_shut) _tool(Icons.speed_rounded, 'جهاز القياس', () => setState(() {
                       meter = !meter;
                       pending = null;
                       if (!meter) {
@@ -3673,19 +4049,19 @@ class _LabPageState extends State<LabPage> with SingleTickerProviderStateMixin {
                 _tool(Icons.zoom_in_rounded, 'تكبير', () => _zoomBy(1.4)),
                 _tool(Icons.zoom_out_rounded, 'تصغير', () => _zoomBy(1 / 1.4)),
                 _tool(Icons.center_focus_strong_rounded, 'ملء الشاشة', _fit),
-                _tool(Icons.aspect_ratio_rounded, 'مقاس اللوحة', _plateSheet),
-                _tool(Icons.undo_rounded, 'تراجع', _undo.isEmpty ? null : _undoAct),
-                _tool(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : _redoAct),
-                if (selP != null) _tool(Icons.tune_rounded, 'الخصائص', () => _propsSheet(selP)),
+                if (!_cab) _tool(Icons.aspect_ratio_rounded, 'مقاس اللوحة', _plateSheet),
+                if (!_shut) _tool(Icons.undo_rounded, 'تراجع', _undo.isEmpty ? null : _undoAct),
+                if (!_shut) _tool(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : _redoAct),
+                if (selP != null && !_shut) _tool(Icons.tune_rounded, 'الخصائص', () => _propsSheet(selP)),
                 if (selWire != null && selWire! < doc.wires.length && doc.wires[selWire!].pts.isNotEmpty)
                   _tool(Icons.gesture_rounded, 'رجّع السلك منحني تلقائي', () {
                     _snapshot();
                     doc.wires[selWire!].pts = [];
                     _changed();
                   }),
-                if (selP != null || selWire != null) _tool(Icons.delete_outline_rounded, 'حذف', _deleteSel, danger: true),
-                if (doc.wires.isNotEmpty) _tool(Icons.auto_fix_high_rounded, 'تنسيق الأسلاك', _tidyWires),
-                if (doc.wires.isNotEmpty) _tool(Icons.layers_clear_rounded, 'مسح كل الأسلاك', _clearWires, danger: true),
+                if ((selP != null || selWire != null) && !_shut) _tool(Icons.delete_outline_rounded, 'حذف', _deleteSel, danger: true),
+                if (doc.wires.isNotEmpty && !_cab) _tool(Icons.auto_fix_high_rounded, 'تنسيق الأسلاك', _tidyWires),
+                if (doc.wires.isNotEmpty && !_shut && !doc.ducted) _tool(Icons.layers_clear_rounded, 'مسح كل الأسلاك', _clearWires, danger: true),
                 _tool(Icons.more_horiz_rounded, 'المزيد', _moreSheet),
               ]),
             ),

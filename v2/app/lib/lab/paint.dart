@@ -92,7 +92,7 @@ class PlatePainter extends CustomPainter {
   /// what the plate shows: its size, the bench, the door and the rails. The plate is
   /// only repainted when one of these changes, not on every frame of a simulation.
   final int _sig;
-  static int _signature(LabDoc d, String? sel) => Object.hash(d.plateW, d.plateH, d.benchW, d.doorH, sel,
+  static int _signature(LabDoc d, String? sel) => Object.hash(d.plateW, d.plateH, d.benchW, d.doorH, sel, d.cab,
       Object.hashAll([for (final p in d.parts) if (p.structural) Object.hash(p.id, p.x, p.y, p.len)]));
 
   @override
@@ -116,7 +116,8 @@ class PlatePainter extends CustomPainter {
         ..layout();
       tp.paint(c, Offset(b.right - tp.width - 8 * kPx, b.top + 5 * kPx));
     }
-    final door = doc.doorRect;
+    // a closed panel's door shut: its devices are on its front, over the plate
+    final door = doc.cab == 'closed' ? null : doc.doorRect;
     if (door != null) {
       final r = Rect.fromLTWH(door.left * kPx, door.top * kPx, door.width * kPx, door.height * kPx);
       final rr0 = RRect.fromRectAndRadius(r, Radius.circular(4 * kPx));
@@ -127,7 +128,7 @@ class PlatePainter extends CustomPainter {
         ..strokeWidth = 1.2 * kPx
         ..color = const Color(0xFF8E959C));
       final tp = TextPainter(
-          text: TextSpan(text: 'باب اللوحة: ركّب هنا الضواغط ولمبات البيان والسرينة', style: TextStyle(fontSize: 5.6 * kPx, color: const Color(0xFF39414B), fontWeight: FontWeight.w700)),
+          text: TextSpan(text: doc.cab.isNotEmpty ? 'باب اللوحة مفتوح: ده ضهره، وصّل أطراف الضواغط واللمبات' : 'باب اللوحة: ركّب هنا الضواغط ولمبات البيان والسرينة', style: TextStyle(fontSize: 5.6 * kPx, color: const Color(0xFF39414B), fontWeight: FontWeight.w700)),
           textDirection: TextDirection.rtl)
         ..layout();
       tp.paint(c, Offset(r.right - tp.width - 6 * kPx, r.top + 5 * kPx));
@@ -166,12 +167,27 @@ class PlatePainter extends CustomPainter {
     }
     for (final p in doc.parts) {
       if (p.def == 'din_rail') _rail(c, p.rect, p.id == selected);
-      if (p.def == 'duct') _duct(c, p.rect, p.id == selected);
+      if (p.def == 'duct') {
+        if (doc.cab.isNotEmpty) {
+          paintDuctBase(c, p.rect);
+        } else {
+          _duct(c, p.rect, p.id == selected);
+        }
+      }
     }
   }
 
   /// slotted PVC wire duct, its cover on
   void _duct(Canvas c, Rect r0, bool sel) {
+    if (r0.height > r0.width) {
+      // a vertical run: the same duct turned a quarter
+      c.save();
+      c.translate(r0.left * kPx, r0.bottom * kPx);
+      c.rotate(-math.pi / 2);
+      _duct(c, Rect.fromLTWH(0, 0, r0.height, r0.width), sel);
+      c.restore();
+      return;
+    }
     final r = Rect.fromLTWH(r0.left * kPx, r0.top * kPx, r0.width * kPx, r0.height * kPx);
     c.drawRect(r.shift(const Offset(0, 6)), Paint()..color = const Color(0x33000000));
     c.drawRect(r, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE9ECEE), Color(0xFFCDD2D6), Color(0xFFDDE1E4)]).createShader(r));
@@ -225,6 +241,92 @@ class PlatePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant PlatePainter old) => old._sig != _sig || old.doc != doc;
+}
+
+// ------------------------------------------------------------------ trunking (closed panels)
+/// an open slotted duct (no cover): the channel floor and the fingers along both sides,
+/// what the wires are laid into. Vertical when taller than wide.
+void paintDuctBase(Canvas c, Rect r0) {
+  final r = Rect.fromLTWH(r0.left * kPx, r0.top * kPx, r0.width * kPx, r0.height * kPx);
+  final vert = r.height > r.width;
+  c.drawRect(r.shift(const Offset(0, 5)), Paint()..color = const Color(0x30000000));
+  c.drawRect(r, Paint()..color = const Color(0xFF7E878F));
+  // the floor of the channel
+  c.drawRect(r.deflate(2.2 * kPx), Paint()..color = const Color(0xFF59616A));
+  final finger = Paint()..color = const Color(0xFFDCE0E3);
+  final edge = Paint()
+    ..color = const Color(0xFF9AA2A9)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.5 * kPx;
+  final fw = 6.0 * kPx, gap = 4.0 * kPx, depth = 6.5 * kPx;
+  if (vert) {
+    for (var y = r.top; y < r.bottom; y += fw + gap) {
+      final h = math.min(fw, r.bottom - y);
+      for (final rr in [Rect.fromLTWH(r.left, y, depth, h), Rect.fromLTWH(r.right - depth, y, depth, h)]) {
+        c.drawRect(rr, finger);
+        c.drawRect(rr, edge);
+      }
+    }
+  } else {
+    for (var x = r.left; x < r.right; x += fw + gap) {
+      final w = math.min(fw, r.right - x);
+      for (final rr in [Rect.fromLTWH(x, r.top, w, depth), Rect.fromLTWH(x, r.bottom - depth, w, depth)]) {
+        c.drawRect(rr, finger);
+        c.drawRect(rr, edge);
+      }
+    }
+  }
+}
+
+/// The trunking covers, painted over the wires once they are laid in the ducts: they
+/// slide on from one end as [t] goes 0 → 1.
+class DuctCoverPainter extends CustomPainter {
+  final List<Rect> ducts;
+  final double t;
+  DuctCoverPainter(this.ducts, this.t);
+
+  @override
+  void paint(Canvas c, Size size) {
+    for (final d in ducts) {
+      final vert = d.height > d.width;
+      final full = Rect.fromLTWH(d.left * kPx, d.top * kPx, d.width * kPx, d.height * kPx);
+      final r = vert
+          ? Rect.fromLTWH(full.left, full.top, full.width, full.height * t)
+          : Rect.fromLTWH(full.left, full.top, full.width * t, full.height);
+      if (r.width < 1 || r.height < 1) continue;
+      c.drawRect(r.shift(const Offset(0, 3)), Paint()..color = const Color(0x40000000));
+      c.drawRect(
+          r,
+          Paint()
+            ..shader = LinearGradient(
+                    begin: vert ? Alignment.centerLeft : Alignment.topCenter,
+                    end: vert ? Alignment.centerRight : Alignment.bottomCenter,
+                    colors: const [Color(0xFFF4F6F7), Color(0xFFD9DDE0), Color(0xFFEDF0F2)])
+                .createShader(full));
+      // the cover's two ribs and its edge
+      final rib = Paint()
+        ..color = const Color(0x22000000)
+        ..strokeWidth = 0.7 * kPx;
+      if (vert) {
+        for (final f in [0.3, 0.7]) {
+          c.drawLine(Offset(r.left + r.width * f, r.top), Offset(r.left + r.width * f, r.bottom), rib);
+        }
+      } else {
+        for (final f in [0.3, 0.7]) {
+          c.drawLine(Offset(r.left, r.top + r.height * f), Offset(r.right, r.top + r.height * f), rib);
+        }
+      }
+      c.drawRect(
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.8 * kPx
+            ..color = const Color(0xFFA9B0B6));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant DuctCoverPainter old) => old.t != t || old.ducts.length != ducts.length;
 }
 
 // ------------------------------------------------------------------ wires

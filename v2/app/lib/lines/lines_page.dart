@@ -3,6 +3,7 @@
 // devices and the faults to practise), and a ready line opens in the panel lab.
 import 'package:flutter/material.dart';
 
+import '../lab/cabinet.dart' show kCabinetLines;
 import '../lab/lab_page.dart';
 import '../ui/section_pages.dart';
 import '../ui/theme.dart';
@@ -165,6 +166,17 @@ Future<void> showLineBrief(BuildContext context, ProdLine l) {
           )
         else
           const OutlinedButton(onPressed: null, child: Text('الخط ده بيتبني، وهينزل في تحديث قريب')),
+        if (l.ready && kCabinetLines.contains(l.circuit)) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => LabPage(exercise: l.circuit, cabinet: true)));
+            },
+            icon: const Icon(Icons.door_sliding_outlined),
+            label: const Text('تدريب اللوحة المقفولة: افتح، وصّل، رتّب في التراك، واقفل'),
+          ),
+        ],
       ]),
     ),
   );

@@ -358,6 +358,9 @@ class Comp {
       // the two-pump tank starts half full, over its low float B1; guards and doors start shut
       if (const {'tank2', 'mixer', 'washer'}.contains(this.p['kind'])) s.ms[0] = true;
       if (this.p['kind'] == 'hpress') s.ms[0] = true; // ram at the top
+      // drill: head up (B3) and a part in the vise (B4) · car wash: gantry home (B1)
+      if (this.p['kind'] == 'drill') s.ms[2] = s.ms[3] = true;
+      if (this.p['kind'] == 'carwash') s.ms[0] = true;
     }
     if (type == 'motor1') this.p['In'] ??= 4.0;
     if (type == 'sup' && this.p['on0'] == true) s.on = true;
@@ -384,7 +387,9 @@ int machSwitches(String? kind) => switch (kind) {
       'lift' || 'press' || 'sort3' || 'shutter' || 'parking' => 3,
       'sort' => 4,
       'pack2' || 'cutter' || 'punch' || 'chem' => 2,
-      'comp' || 'tunnel' || 'bottle3' || 'incline' => 1,
+      'comp' || 'tunnel' || 'bottle3' || 'incline' || 'paint' || 'silo' => 1,
+      'drill' => 4,
+      'carwash' || 'seal' => 2,
       'traffic' => 0,
       'crane' => 6,
       'belt' || 'oven' || 'mixer' || 'washer' || 'line3' => 1,
@@ -393,11 +398,13 @@ int machSwitches(String? kind) => switch (kind) {
     };
 
 /// machines of lib/sim/plant.dart that run in the panel lab (the others are drawn by the lab itself)
-const kLabPlants = {'sort', 'press', 'fill', 'belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2', 'cutter', 'punch', 'shutter', 'traffic', 'chem', 'comp', 'parking', 'tunnel', 'bottle3', 'incline'};
+const kLabPlants = {'sort', 'press', 'fill', 'belt', 'fan', 'crusher', 'crane', 'oven', 'mixer', 'tank2', 'washer', 'hpress', 'line3', 'sort3', 'pack2', 'cutter', 'punch', 'shutter', 'traffic', 'chem', 'comp', 'parking', 'tunnel', 'bottle3', 'incline',
+  'drill', 'paint', 'carwash', 'silo', 'seal'};
 
 /// the machine's coils (valves, heater contactor): tag and its two terminals
 List<(String, String, String)> machCoils(String? kind) => switch (kind) {
-      'sort' || 'press' || 'fill' || 'cutter' || 'comp' || 'parking' => const [('Y1', 'A1', 'A2')],
+      'sort' || 'press' || 'fill' || 'cutter' || 'comp' || 'parking' || 'paint' => const [('Y1', 'A1', 'A2')],
+      'drill' || 'carwash' || 'seal' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4')],
       'oven' || 'tunnel' => const [('E1', 'A1', 'A2')],
       'incline' => const [('P1', 'A1', 'A2')],
       'hpress' || 'sort3' || 'punch' || 'chem' => const [('Y1', 'A1', 'A2'), ('Y2', 'A3', 'A4')],

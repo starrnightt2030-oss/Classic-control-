@@ -123,6 +123,7 @@ Future<void> showContentSyncDialog(BuildContext context) {
 /// a new program: the app cannot be used until it is installed
 Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
   final svc = UpdateService.instance;
+  var closing = false;
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -131,6 +132,14 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
       child: ValueListenableBuilder<UpdateStatus>(
         valueListenable: svc.status,
         builder: (ctx, s, _) {
+          // a later check found no new program for this device after all (a small code
+          // patch, or nothing): this screen is out of date, close it
+          if (!closing && (s.phase == UpdatePhase.restartRequired || s.phase == UpdatePhase.upToDate || s.phase == UpdatePhase.syncing)) {
+            closing = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            });
+          }
           final info0 = s.info ?? info;
           final busy = s.phase == UpdatePhase.downloading || s.phase == UpdatePhase.installing;
           final size = svc.downloadSize(info0);

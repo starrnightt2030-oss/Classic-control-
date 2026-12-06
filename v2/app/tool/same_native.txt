@@ -1,2 +1,5 @@
 # <base> <native hash>: this tree is native-identical to that base (see tool/shorebird_plan.py)
 82 c9acadd0855d5d3c9bdaa319be060e506c3b6851fc04f1e5e1d6435acedc9c55
+# 89 was made a full release only because tool/preview/shoot.js (CI screenshots, never in
+# the apps) changed; that folder is now outside the native hash, which gives this tree:
+89 b248230b362fdffeb48199b999e409f27431b4293d7974f461a6dd0014262150

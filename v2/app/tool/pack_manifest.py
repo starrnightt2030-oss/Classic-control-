@@ -91,12 +91,12 @@ def release(a) -> None:
             p.update({"from": pi["from"], "files": pi["files"], "fromCode": pi.get("fromCode", "")})
             win["patch"] = p
     notes = os.environ.get("NOTES", "").strip()
-    # the commit's first paragraph, without trailers
-    # a paragraph that starts with «للمستخدم:» is what the update screen shows (Arabic);
-    # otherwise the commit's first paragraph
+    # only a paragraph that starts with «للمستخدم:» reaches the update screen (Arabic,
+    # written for the app's users). Anything else in the commit message is for the
+    # developer (merge lines carry the GitHub account and branch names), so without
+    # that paragraph the screen shows no notes at all.
     paras = [p.strip() for p in notes.split("\n\n")]
-    user = next((p.split(":", 1)[1].strip() for p in paras if p.startswith("للمستخدم:")), None)
-    notes = user if user else "\n".join(l for l in paras[0].splitlines() if not l.lower().startswith(("co-authored-by", "claude-session")))
+    notes = next((p.split(":", 1)[1].strip() for p in paras if p.startswith("للمستخدم:")), "")
     out = {
         "build": a.build,
         "version": a.version,

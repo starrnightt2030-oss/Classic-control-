@@ -31,7 +31,10 @@ ROOT = APP.parent.parent
 # tracked files that only change the Dart program (a patch carries them) or never reach it
 DART_ONLY = ("v2/app/lib/", "v2/app/test/", "v2/app/README", "v2/app/tool/pack_manifest.py", "v2/app/tool/win_patch.py",
              "v2/app/tool/shorebird_plan.py", "v2/app/tool/quick_tests.txt",
-             "v2/app/tool/extra_patch_bases.txt", "v2/app/tool/same_native.txt")
+             "v2/app/tool/extra_patch_bases.txt", "v2/app/tool/same_native.txt",
+             # the CI web preview (lib/main_lab_preview.dart + its screenshot script) never
+             # reaches the apps
+             "v2/app/tool/preview/")
 
 
 def native_hash(flutter: str) -> str:
